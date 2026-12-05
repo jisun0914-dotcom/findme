@@ -1674,11 +1674,9 @@
   /* ================================================================ 방 편집 */
   var roomWrap = $('#roomWrap');
   var roomOpen = false;
-  var pendingDelRoom = '';
   var roomSaveT = {};
 
   function openRoomSheet() {
-    pendingDelRoom = '';
     renderRoomList();
     openSheetEl(roomWrap);
     roomOpen = true;
@@ -1695,7 +1693,6 @@
   function renderRoomList() {
     var html = '';
     rooms.forEach(function (r) {
-      var cnt = roomItemCount(r.id);
       html += '<div class="erow">'
         + '<span class="eico">' + glyph(r.id) + '</span>'
         + '<input class="minput" data-room-name="' + esc(r.id) + '" maxlength="10" value="' + esc(r.name) + '" aria-label="방 이름" />'
@@ -1703,13 +1700,6 @@
           ? '<button type="button" class="edel" data-room-del="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 방 지우기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7"/><path d="M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/><path d="M10.5 11v6M13.5 11v6"/></svg></button>'
           : '')
         + '</div>';
-      if (pendingDelRoom === r.id) {
-        var idx = rooms.findIndex(function (x) { return x.id === r.id; });
-        var nb = rooms[idx === rooms.length - 1 ? idx - 1 : idx + 1] || rooms[0];
-        html += '<div class="econfirm"><p><b>‘' + esc(r.name) + '’</b>에 물건 ' + cnt + '개가 있어요.<br />지우면 <b>‘' + esc(nb ? nb.name : '') + '’</b>에 옮겨 담아요.</p>'
-          + '<div class="row"><button type="button" data-del-cancel="1">취소</button>'
-          + '<button type="button" class="danger" data-del-ok="' + esc(r.id) + '">옮기고 지우기</button></div></div>';
-      }
     });
     $('#roomList').innerHTML = html;
     $('#roomAdd').hidden = rooms.length >= 12;
@@ -1726,26 +1716,25 @@
     } catch (e) { showToast(errText(e)); }
   }
 
-  async function deleteRoom(id, move) {
+  async function deleteRoom(id) {
     if (rooms.length <= 1) { showToast('방은 최소 하나는 있어야 해요'); return; }
     var idx = rooms.findIndex(function (x) { return x.id === id; });
     if (idx < 0) return;
     var removed = rooms[idx];
-    var nb = rooms[idx === rooms.length - 1 ? idx - 1 : idx + 1];
+    var nb = rooms[idx === rooms.length - 1 ? idx - 1 : idx + 1] || rooms[0];
+    var cnt = roomItemCount(id);
     try {
-      var moved = 0;
-      if (move && roomItemCount(id) > 0) {
-        var up = await sb.from('findme_items').update({ room_id: nb.id }).eq('house_id', house.id).eq('room_id', id);
-        dbErr(up);
-        moved = roomItemCount(id);
+      /* 방 안의 물건까지 함께 지운다 (room_id 는 on delete set null 이라 방만 지우면 물건이 남는다) */
+      if (cnt > 0) {
+        var delItems = await sb.from('findme_items').delete().eq('house_id', house.id).eq('room_id', id);
+        dbErr(delItems);
       }
       var del = await sb.from('house_rooms').delete().eq('id', id);
       dbErr(del);
       await loadHouseData();
-      if (selected === id) selected = nb.id;
-      pendingDelRoom = '';
+      if (selected === id || !roomById(selected)) selected = (nb && roomById(nb.id)) ? nb.id : (rooms[0] ? rooms[0].id : '');
       renderRoomList(); renderHouse(); render();
-      showToast(moved ? ('물건 ' + moved + '개를 ‘' + nb.name + '’에 옮기고 지웠어요') : ('‘' + removed.name + '’ 방을 지웠어요'));
+      showToast(cnt > 0 ? ('‘' + removed.name + '’ 방과 물건 ' + cnt + '개를 지웠어요') : ('‘' + removed.name + '’ 방을 지웠어요'));
     } catch (e) { showToast(errText(e)); }
   }
 
@@ -2771,13 +2760,9 @@
       if (del) {
         var id = del.getAttribute('data-room-del');
         if (rooms.length <= 1) { showToast('방은 최소 하나는 있어야 해요'); return; }
-        if (roomItemCount(id) > 0) { pendingDelRoom = id; renderRoomList(); return; }
-        deleteRoom(id, false);
+        deleteRoom(id);
         return;
       }
-      if (e.target.closest('[data-del-cancel]')) { pendingDelRoom = ''; renderRoomList(); return; }
-      var ok = e.target.closest('[data-del-ok]');
-      if (ok) { deleteRoom(ok.getAttribute('data-del-ok'), true); return; }
     });
     $('#roomAdd').addEventListener('click', addRoom);
 
