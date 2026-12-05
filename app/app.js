@@ -1094,6 +1094,10 @@
     detailState.itemId = it.id;
 
     var title = it.name;
+    var dcount = g.items.length;
+    var delAsk = dcount > 1
+      ? '이 자리에 있는 물건 <b>' + dcount + '개</b>를 한꺼번에 지울까요?<br />적어 둔 자세한 위치도 함께 사라져요.'
+      : '이 물건을 지울까요?<br />적어 둔 자세한 위치도 함께 사라져요.';
     var purl = g.photo_path ? photoUrl(g.photo_path) : '';
     var photo = purl
       ? '<button type="button" class="dphoto hasimg" data-zoom="' + esc(purl) + '" aria-label="' + esc(title) + ' 사진 크게 보기">'
@@ -1134,7 +1138,15 @@
         + '<span class="vtext" id="vMoveText">듣고 있어요…</span>'
         + '<button type="button" class="vstop" data-vmove-stop="1">그만</button>'
       + '</div>'
-      + '<div class="dfoot dfoot2">'
+      + '<div class="confirm dconfirm" id="dConfirm" hidden>'
+        + '<p>' + delAsk + '</p>'
+        + '<div class="row">'
+          + '<button type="button" class="btn ghost" data-del-cancel="1">취소</button>'
+          + '<button type="button" class="btn danger" data-del-yes="1">지우기</button>'
+        + '</div>'
+      + '</div>'
+      + '<div class="dfoot dfoot2" id="dFoot">'
+        + '<button type="button" class="btn ddel" data-del-detail="1" aria-label="이 물건 삭제">삭제</button>'
         + '<button type="button" class="btn vmovebtn" data-vmove="1"><span class="vb-ico" aria-hidden="true">🎤</span><span class="vb-lbl">위치 옮기기</span></button>'
         + '<button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button>'
       + '</div>';
@@ -1250,8 +1262,6 @@
     photoPath = ''; photoLocal = ''; photoRemoved = false;
     clearPhotoInputs();
     setPhotoPreview();
-    $('#delBtn').hidden = true;
-    $('#confirmDel').hidden = true;
     $('#sheetFoot').hidden = false;
     $('#saveBtn').textContent = '저장하기';
     $('#saveBtn').disabled = false;
@@ -1276,15 +1286,9 @@
     photoLocal = ''; photoRemoved = false;
     clearPhotoInputs();
     setPhotoPreview();
-    $('#delBtn').hidden = false;
-    $('#confirmDel').hidden = true;
     $('#sheetFoot').hidden = false;
     $('#saveBtn').textContent = '수정 완료';
     $('#saveBtn').disabled = false;
-    var n = group.items.length;
-    $('#delText').innerHTML = n > 1
-      ? '이 자리에 있는 물건 <b>' + n + '개</b>를 한꺼번에 지울까요?<br />적어 둔 자세한 위치도 함께 사라져요.'
-      : '이 물건을 지울까요?<br />적어 둔 자세한 위치도 함께 사라져요.';
     resetAi();
     buildRoomPick();
     buildQuick();
@@ -2626,19 +2630,6 @@
       e.preventDefault();
       saveItem();
     });
-    $('#delBtn').addEventListener('click', function () {
-      if (!editGroup) return;
-      $('#confirmDel').hidden = false;
-      $('#sheetFoot').hidden = true;
-      $('#confirmDel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-    $('#cancelDel').addEventListener('click', function () {
-      $('#confirmDel').hidden = true;
-      $('#sheetFoot').hidden = false;
-    });
-    $('#yesDel').addEventListener('click', function () {
-      if (editGroup) deleteGroup(editGroup);
-    });
 
     /* ---- 가족 ---- */
     $('#memberList').addEventListener('click', function (e) {
@@ -2778,6 +2769,31 @@
       var z = e.target.closest('[data-zoom]');
       if (z) { openZoom(z.getAttribute('data-zoom'), (z.querySelector('img') || {}).alt || ''); return; }
       if (e.target.closest('[data-say]')) { speakDetail(); return; }
+      if (e.target.closest('[data-del-detail]')) {
+        var dc = $('#dConfirm'), dfo = $('#dFoot');
+        if (dc) {
+          dc.hidden = false;
+          if (dfo) dfo.hidden = true;
+          dc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return;
+      }
+      if (e.target.closest('[data-del-cancel]')) {
+        var dc2 = $('#dConfirm'), dfo2 = $('#dFoot');
+        if (dc2) dc2.hidden = true;
+        if (dfo2) dfo2.hidden = false;
+        return;
+      }
+      var dy = e.target.closest('[data-del-yes]');
+      if (dy) {
+        var dg = detailState ? groupByKey(detailState.key) : null;
+        if (dg) {
+          dy.disabled = true;
+          var dpr = deleteGroup(dg);
+          if (dpr && dpr.then) dpr.then(function () { dy.disabled = false; }, function () { dy.disabled = false; });
+        }
+        return;
+      }
       if (e.target.closest('[data-vmove-stop]')) { voiceStop(); return; }
       if (e.target.closest('[data-vmove]')) {
         var mg = detailState ? groupByKey(detailState.key) : null;
