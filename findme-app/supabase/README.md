@@ -1,0 +1,125 @@
+# 찾아줘 👀 — Supabase 준비 (서버)
+
+이 문서는 **서버 한 곳(Supabase)** 을 준비하는 순서입니다. 화면에 적힌 이름 그대로 따라 하면 됩니다.
+이미 만들어 둔 프로젝트를 씁니다.
+
+| 항목 | 값 |
+|---|---|
+| 프로젝트 ref | `ppiidimdbncxfkdbivzc` |
+| URL | `https://ppiidimdbncxfkdbivzc.supabase.co` |
+| 앱에 넣은 키 | `sb_publishable_nsPJV5jKD7VDn88GHfkSwA_gKpJ3aBg` (publishable — 공개되어도 되는 키) |
+
+> `service_role` (비밀) 키는 절대 `www/` 안에 넣지 않습니다. 앱은 publishable 키만 씁니다.
+> 실제 보호는 `schema.sql` 이 만드는 **RLS(행 수준 보안)** 가 합니다.
+
+---
+
+## 1단계 — 표 만들기 (schema.sql 실행)
+
+1. <https://supabase.com/dashboard/project/ppiidimdbncxfkdbivzc> 를 엽니다.
+2. 왼쪽 메뉴에서 **SQL Editor** 를 누릅니다.
+3. **+ New query** 를 누릅니다.
+4. 이 폴더의 `schema.sql` 파일 내용 **전체**를 복사해 붙여 넣습니다.
+5. 오른쪽 아래 **Run** (또는 `Ctrl` + `Enter`) 을 누릅니다.
+6. `Success. No rows returned` 가 나오면 성공입니다.
+
+이 파일이 만드는 것
+
+| 이름 | 설명 |
+|---|---|
+| `houses` | 우리 집 (이름 · 초대 코드) |
+| `house_members` | 함께 쓰는 가족 (이름 · 색) |
+| `house_rooms` | 방 목록 (순서) |
+| `findme_items` | 물건 (방 · 자세한 위치 · 사진 · 등록한 사람) |
+| `findme-photos` | 사진 저장소(비공개 버킷) |
+| `create_house` / `join_house_by_code` / `delete_my_account` | 앱이 부르는 함수 |
+
+> 여러 번 실행해도 안전합니다. 실수로 두 번 눌러도 표가 두 개 생기지 않습니다.
+
+## 2단계 — Google 로그인 켜기
+
+1. 왼쪽 메뉴 **Authentication** → **Sign In / Providers** (또는 **Providers**)
+2. 목록에서 **Google** 을 찾아 **Enable** 을 켭니다.
+3. **Client ID** 와 **Client Secret** 을 넣습니다.
+   - 이미 워티크(Worthique)에서 만든 Google OAuth 클라이언트가 있다면 **그 값을 그대로** 써도 됩니다.
+   - 새로 만들려면 <https://console.cloud.google.com/apis/credentials> → **사용자 인증 정보 만들기** → **OAuth 클라이언트 ID** → 애플리케이션 유형 **웹 애플리케이션**
+     - **승인된 리디렉션 URI** 에 아래 한 줄을 넣습니다 (찾아줘 프로젝트의 콜백 주소):
+       ```
+       https://ppiidimdbncxfkdbivzc.supabase.co/auth/v1/callback
+       ```
+     - 만들고 나면 나오는 **클라이언트 ID / 클라이언트 보안 비밀번호** 를 위 3번에 붙여 넣습니다.
+4. **Save** 를 누릅니다.
+
+## 3단계 — 돌아올 주소(Redirect URL) 등록
+
+**Authentication** → **URL Configuration**
+
+- **Site URL**
+  ```
+  https://jisun0914-dotcom.github.io/findme/
+  ```
+- **Redirect URLs** — 아래 세 줄을 **한 줄씩** 추가합니다.
+  ```
+  https://jisun0914-dotcom.github.io/findme/**
+  http://localhost:5174/**
+  kr.findme.app://login-callback
+  ```
+  세 번째 줄이 **안드로이드 앱에서 로그인하고 돌아오는 주소**입니다. 빠지면 앱에서 로그인 후 화면이 멈춥니다.
+
+## 4단계 — AI 사진 인식 함수 올리기 (선택)
+
+사진으로 물건 이름을 읽는 기능입니다. 없어도 앱의 나머지는 모두 동작합니다(직접 입력).
+
+준비물: Node.js 20+, Supabase CLI
+
+```bash
+# 1) 한 번만: CLI 설치 & 로그인
+npm install -g supabase
+supabase login          # 브라우저가 열리면 로그인
+
+# 2) 이 폴더(findme-app)에서
+supabase link --project-ref ppiidimdbncxfkdbivzc
+
+# 3) Gemini 키 넣기 (Google AI Studio > Get API key)
+supabase secrets set GEMINI_API_KEY=여기에_발급받은_키
+
+# 4) 함수 올리기
+supabase functions deploy identify-findme-item
+```
+
+- 함수는 **로그인한 사용자만** 부를 수 있습니다(기본 JWT 검증).
+- 사진은 앱에서 1024px JPEG 로 줄여서 보냅니다.
+- 응답은 `{ ok, kind, guesses:[{ names, detail, room_id, room_name, confidence, reason }] }` 입니다.
+
+## 5단계 — 실시간 반영 확인 (보통 자동)
+
+`schema.sql` 이 `findme_items` · `house_rooms` · `house_members` 를 Realtime 발행 목록에 넣습니다.
+
+확인: **Database** → **Replication** → `supabase_realtime` 에 위 세 표가 보이면 됩니다.
+(안 보이면 SQL Editor 에서 `schema.sql` 의 11번 부분만 다시 실행)
+
+## 6단계 — 웹에서 먼저 확인
+
+```bash
+cd findme-app
+npm install
+npm run serve      # http://localhost:5174
+```
+
+1. **Google 계정으로 시작하기** → 로그인
+2. **우리 집 만들기** → 내 이름 `지선`, 집 이름 `우리 집` → **우리 집 만들기**
+3. 지도에서 방을 누르고 **＋ 물건 추가** → 이름 `여권`, 자세한 위치 `화장대 두 번째 서랍`
+4. **우리 집 가족** 시트에서 초대 코드를 복사
+5. (가족 폰 또는 시크릿 창에서 다른 Google 계정으로) 로그인 → **초대 코드로 들어가기** → 코드 입력
+6. 두 화면에서 물건을 추가하면 **몇 초 안에** 서로에게 나타납니다
+
+## 자주 막히는 곳
+
+| 증상 | 원인 · 해결 |
+|---|---|
+| 로그인 후 흰 화면 | Redirect URLs 에 `http://localhost:5174/**` 가 있는지 확인 |
+| `relation ... does not exist` | 1단계 schema.sql 을 아직 실행하지 않음 |
+| `row-level security` 오류 | 그 집의 가족이 아님 — 초대 코드로 다시 들어오기 |
+| 사진이 안 보임 | Storage 버킷 `findme-photos` 가 있는지, 로그인 상태인지 확인 |
+| 안드로이드에서 로그인 후 멈춤 | `kr.findme.app://login-callback` 이 Redirect URLs 에 있는지 확인 |
+| AI 인식이 “서버 설정이 아직” | `GEMINI_API_KEY` 시크릿과 함수 배포 상태 확인 |

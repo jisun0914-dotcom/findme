@@ -1,0 +1,17 @@
+{
+  "appId": "kr.findme.app",
+  "appName": "찾아줘",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#FAF5EC",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "Browser": {
+      "presentationStyle": "popover"
+    }
+  }
+}

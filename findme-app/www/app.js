@@ -1,0 +1,2180 @@
+/**
+ * 찾아줘 👀 — 앱 화면 로직
+ * ----------------------------------------------------------------------------
+ * · 로그인: Supabase Auth (Google OAuth, 웹 리디렉션 / 안드로이드 딥링크)
+ * · 데이터: houses · house_members · house_rooms · findme_items  (RLS 로 우리 집만)
+ * · 사진:   Supabase Storage 비공개 버킷 (findme-photos/{house_id}/{파일}.jpg)
+ * · AI:     Edge Function identify-findme-item (Gemini 3.5 Flash Lite)
+ *
+ * 지도·방·가구 그림은 미니앱(index.html)에서 확정된 SVG 를 그대로 옮겼습니다.
+ * ========================================================================== */
+(function () {
+  'use strict';
+
+  var CFG = window.FINDME_CONFIG || {};
+  var BUCKET = CFG.STORAGE_BUCKET || 'findme-photos';
+  var MEMBER_COLORS = 6;
+
+  var DEFAULT_ROOMS = [
+    { name: '안방' },
+    { name: '아이방' },
+    { name: '거실' },
+    { name: '주방' },
+    { name: '현관' },
+    { name: '화장실' },
+    { name: '창고·베란다' },
+    { name: '펜트리' }
+  ];
+  var QUICK = ['맨 위 칸', '왼쪽 안쪽', '오른쪽 앞줄', '파우치 안', '투명 박스', '뒤쪽'];
+  var AI_SAMPLE = {
+    names: ['보조배터리', 'C타입 케이블', '이어폰 케이스'],
+    detail: 'TV장 아래 첫 번째 서랍 · 검은 파우치 안'
+  };
+
+  /* ---------------------------------------------------------------- 도우미 */
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); };
+  var cleanName = function (s) { return String(s || '').replace(/\s+/g, ' ').trim(); };
+  var initialOf = function (name) { var s = String(name || '').trim(); return s ? s.slice(0, 1) : '?'; };
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function markText(txt, raw) {
+    txt = String(txt || '');
+    if (!raw) return esc(txt);
+    var low = txt.toLowerCase(), r = String(raw).toLowerCase(), out = '', idx = 0, pos;
+    if (!r) return esc(txt);
+    while ((pos = low.indexOf(r, idx)) >= 0) {
+      out += esc(txt.slice(idx, pos)) + '<mark class="mk">' + esc(txt.slice(pos, pos + r.length)) + '</mark>';
+      idx = pos + r.length;
+    }
+    return out + esc(txt.slice(idx));
+  }
+  function todayLabel() {
+    var d = new Date();
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  }
+
+  /* ------------------------------------------------------------------ 상태 */
+  var sb = null;
+  var user = null;
+  var houses = [];          // 내가 속한 우리 집들
+  var house = null;         // 지금 보고 있는 집
+  var members = [];         // house_members 행
+  var rooms = [];           // house_rooms 행 (sort_order 순)
+  var items = [];           // findme_items 행 (created_at 순)
+  var me = null;            // 내 house_members 행
+  var selected = '';        // 선택한 방 id
+  var q = '', qRaw = '';
+  var photoUrls = {};       // photo_path -> { url, exp }
+  var realtimeChannel = null;
+  var reloadTimer = null;
+  var initialised = false;
+
+  /* -------------------------------------------------------------- 네이티브 */
+  function isNative() {
+    return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  }
+  function plugin(name) {
+    try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; }
+    catch (e) { return null; }
+  }
+  function authRedirectUrl() {
+    if (isNative()) return CFG.NATIVE_REDIRECT_URL || 'kr.findme.app://login-callback';
+    var path = window.location.pathname.replace(/index\.html?$/i, '');
+    return window.location.origin + path;
+  }
+  function errText(e) {
+    if (!e) return '알 수 없는 문제가 생겼어요.';
+    var m = e.message || e.error_description || e.msg || String(e);
+    if (e.status === 0 || /Failed to fetch|NetworkError|Load failed/i.test(m)) {
+      return '인터넷 연결을 확인해 주세요.';
+    }
+    return m;
+  }
+
+  /* ================================================================ 데이터 */
+  function dbErr(res, what) {
+    if (res && res.error) {
+      var e = res.error;
+      var msg = e.message || String(e);
+      if (/relation .* does not exist|PGRST205|schema cache/i.test(msg)) {
+        msg = '서버 표가 아직 없어요. Supabase SQL Editor 에서 supabase/schema.sql 을 실행해 주세요.';
+      } else if (/row-level security|permission denied|42501/i.test(msg)) {
+        msg = '이 집에 접근할 권한이 없어요. 초대 코드를 다시 확인해 주세요.';
+      }
+      var err = new Error(msg);
+      err.cause = e;
+      throw err;
+    }
+    return res;
+  }
+
+  async function loadHouses() {
+    var res = await sb
+      .from('house_members')
+      .select('house_id, display_name, color_index, joined_at, houses(id, name, invite_code, created_at)')
+      .eq('user_id', user.id)
+      .order('joined_at', { ascending: true });
+    dbErr(res, 'houses');
+    houses = (res.data || []).map(function (r) {
+      var h = r.houses || {};
+      return {
+        id: h.id || r.house_id,
+        name: h.name || '우리 집',
+        invite_code: h.invite_code || '',
+        display_name: r.display_name || '',
+        color_index: typeof r.color_index === 'number' ? r.color_index : 0,
+        joined_at: r.joined_at
+      };
+    }).filter(function (h) { return !!h.id; });
+    return houses;
+  }
+
+  async function loadHouseData() {
+    if (!house) return;
+    var hid = house.id;
+    var res = await Promise.all([
+      sb.from('house_rooms').select('id, name, sort_order, created_at').eq('house_id', hid).order('sort_order', { ascending: true }),
+      sb.from('findme_items').select('*').eq('house_id', hid).order('created_at', { ascending: true }),
+      sb.from('house_members').select('user_id, display_name, color_index, joined_at').eq('house_id', hid).order('joined_at', { ascending: true })
+    ]);
+    res.forEach(function (r) { dbErr(r); });
+
+    rooms = res[0].data || [];
+    items = res[1].data || [];
+    members = res[2].data || [];
+    me = null;
+    members.forEach(function (m) { if (m.user_id === user.id) me = m; });
+
+    if (!rooms.length) {
+      rooms = await createDefaultRooms(hid);
+    }
+    await refreshPhotoUrls();
+  }
+
+  async function createDefaultRooms(hid) {
+    var rows = DEFAULT_ROOMS.map(function (r, i) { return { house_id: hid, name: r.name, sort_order: i }; });
+    var ins = await sb.from('house_rooms').insert(rows).select('id, name, sort_order, created_at');
+    dbErr(ins);
+    return ins.data || [];
+  }
+
+  async function refreshPhotoUrls() {
+    var paths = [], seen = {};
+    items.forEach(function (it) {
+      var p = it.photo_path;
+      if (!p || seen[p]) return;
+      seen[p] = 1;
+      var c = photoUrls[p];
+      if (!c || c.exp < Date.now() + 60000) paths.push(p);
+    });
+    await Promise.all(paths.map(async function (p) {
+      try {
+        var r = await sb.storage.from(BUCKET).createSignedUrl(p, 3600);
+        if (!r.error && r.data && r.data.signedUrl) {
+          photoUrls[p] = { url: r.data.signedUrl, exp: Date.now() + 3300 * 1000 };
+        }
+      } catch (e) { /* 사진이 지워졌으면 그냥 빈 자리로 보여 줍니다 */ }
+    }));
+  }
+
+  function photoUrl(path) {
+    if (!path) return '';
+    var c = photoUrls[path];
+    return (c && c.url) || '';
+  }
+
+  async function openHouse(id) {
+    var found = null;
+    houses.forEach(function (h) { if (h.id === id) found = h; });
+    house = found || houses[0];
+    if (!house) { showOnboard(); return; }
+    photoUrls = {};
+    selected = '';
+    q = ''; qRaw = '';
+    try {
+      await loadHouseData();
+    } catch (e) {
+      showLoadError(errText(e));
+      rooms = []; items = []; members = []; me = null;
+    }
+    if (!selected || !roomById(selected)) {
+      selected = items.length && roomById(items[0].room_id) ? items[0].room_id : (rooms[0] || {}).id || '';
+    }
+    $('#liveText').textContent = '가족 ' + Math.max(1, members.length) + '명과 함께';
+    $('#hpName').textContent = house.name;
+    renderHousePill();
+    renderHouse();
+    render();
+    startRealtime();
+  }
+
+  /* ------------------------------------------------------- 실시간 (가족 동기화) */
+  function startRealtime() {
+    if (!sb || !house) return;
+    stopRealtime();
+    try {
+      realtimeChannel = sb
+        .channel('findme-house-' + house.id)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'findme_items', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'house_rooms', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'house_members', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
+        .subscribe(function (status) {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            // 실시간이 막혀도 앱은 계속 동작합니다. 다른 가족의 변경은 새로 고칠 때 반영돼요.
+          }
+        });
+    } catch (e) { /* Realtime 미설정이어도 저장·조회는 정상 동작 */ }
+  }
+  function stopRealtime() {
+    if (realtimeChannel && sb) { try { sb.removeChannel(realtimeChannel); } catch (e) {} }
+    realtimeChannel = null;
+  }
+  function queueReload() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(async function () {
+      if (!house) return;
+      try {
+        await loadHouseData();
+        if (!roomById(selected)) selected = (rooms[0] || {}).id || '';
+        $('#liveText').textContent = '가족 ' + Math.max(1, members.length) + '명과 함께';
+        renderHouse();
+        render();
+        if (detailOpen) {
+          var st = detailState;
+          if (st && findItem(st.itemId)) renderDetail(); else closeDetail(true);
+        }
+      } catch (e) { /* 조용히 넘어가고 다음 변경에서 다시 시도 */ }
+    }, 350);
+  }
+
+  /* --------------------------------------------------------- 방 · 물건 도우미 */
+  function roomById(id) {
+    for (var i = 0; i < rooms.length; i++) if (rooms[i].id === id) return rooms[i];
+    return null;
+  }
+  function roomName(id) { var r = roomById(id); return r ? r.name : '기타'; }
+  function memberColor(name) {
+    for (var i = 0; i < members.length; i++) {
+      if (cleanName(members[i].display_name) === cleanName(name)) {
+        var c = members[i].color_index;
+        return (typeof c === 'number' && c >= 0 && c < MEMBER_COLORS) ? c : i % MEMBER_COLORS;
+      }
+    }
+    return -1;
+  }
+  function mcOfColor(c) { return (typeof c === 'number' && c >= 0) ? 'mc' + (c % MEMBER_COLORS) : ''; }
+  function nextColorIndex() {
+    var used = {};
+    members.forEach(function (m) { used[m.color_index] = 1; });
+    for (var i = 0; i < MEMBER_COLORS; i++) if (!used[i]) return i;
+    return members.length % MEMBER_COLORS;
+  }
+  function byNameOf(it) {
+    var n = cleanName(it && it.created_by_name);
+    return n || '가족';
+  }
+  function byColorOf(it) {
+    if (it && typeof it.created_by_color === 'number' && it.created_by_color >= 0) return it.created_by_color;
+    var c = memberColor(byNameOf(it));
+    return c < 0 ? 0 : c;
+  }
+
+  /* 같은 자리(방 + 상세 위치 + 사진)에 든 물건을 한 장의 카드로 묶습니다. */
+  function groupItems(list) {
+    var map = {}, out = [];
+    (list || []).forEach(function (it) {
+      var key = [it.room_id, norm(it.detail || ''), it.photo_path || ''].join('|');
+      if (!map[key]) {
+        map[key] = {
+          key: key,
+          room_id: it.room_id,
+          detail: it.detail || '',
+          photo_path: it.photo_path || '',
+          t: it.created_at,
+          items: []
+        };
+        out.push(map[key]);
+      }
+      map[key].items.push(it);
+    });
+    out.sort(function (a, b) { return String(a.t || '').localeCompare(String(b.t || '')); });
+    return out;
+  }
+  function allGroups() { return groupItems(items); }
+  function groupByIds(ids) {
+    var set = {};
+    ids.forEach(function (id) { set[id] = 1; });
+    return groupItems(items.filter(function (it) { return set[it.id]; }));
+  }
+  function findItem(id) {
+    for (var i = 0; i < items.length; i++) if (items[i].id === id) return items[i];
+    return null;
+  }
+  function itemsInRoom(roomId) {
+    return items.filter(function (it) { return it.room_id === roomId; });
+  }
+  function counts() {
+    var map = {};
+    rooms.forEach(function (r) { map[r.id] = 0; });
+    items.forEach(function (it) { map[it.room_id] = (map[it.room_id] || 0) + 1; });
+    return { map: map };
+  }
+  function itemMatches(it, query) {
+    if (!query) return true;
+    var hay = [it.name, roomName(it.room_id), it.detail].map(norm).join('|');
+    return hay.indexOf(query) >= 0;
+  }
+  function groupMatches(g, query) {
+    return g.items.some(function (it) { return itemMatches(it, query); });
+  }
+
+  /* ------------------------------------------------------------- 사진 업로드 */
+  function compressImage(file, maxSide, cb) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var s = Math.min(1, maxSide / Math.max(w, h));
+        w = Math.max(1, Math.round(w * s));
+        h = Math.max(1, Math.round(h * s));
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        // 캔버스로 다시 그리면서 촬영 위치(EXIF) 등 원본 메타데이터가 사라집니다.
+        cb(c.toDataURL('image/jpeg', 0.8));
+      } catch (e) { cb(null); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+  }
+
+  async function uploadPhoto(dataUrl) {
+    var blob = null;
+    try {
+      var resp = await fetch(dataUrl);
+      blob = await resp.blob();
+    } catch (e) {
+      // fetch(data:) 가 막히는 웹뷰 대비
+      var bin = atob(String(dataUrl).split(',')[1] || '');
+      var arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      blob = new Blob([arr], { type: 'image/jpeg' });
+    }
+    var path = house.id + '/' + uid() + '.jpg';
+    var up = await sb.storage.from(BUCKET).upload(path, blob, {
+      contentType: 'image/jpeg',
+      cacheControl: '3600',
+      upsert: false
+    });
+    if (up && up.error) throw new Error('사진을 올리지 못했어요. ' + (up.error.message || ''));
+    photoUrls[path] = { url: dataUrl, exp: Date.now() + 3300 * 1000 };
+    return path;
+  }
+
+  async function deletePhoto(path) {
+    if (!path) return;
+    try { await sb.storage.from(BUCKET).remove([path]); } catch (e) {}
+    delete photoUrls[path];
+  }
+
+  /* ------------------------------------------------------------------- 인증 */
+  async function init() {
+    if (initialised) return;
+    initialised = true;
+
+    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_PUBLISHABLE_KEY) {
+      $('#setupProject').textContent = String(CFG.SUPABASE_URL || '').replace(/^https?:\/\//, '').replace(/\.supabase\.co.*/, '') || '-';
+      show('#setupScreen');
+      return;
+    }
+
+    try {
+      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          flowType: 'pkce',
+          detectSessionInUrl: false,
+          persistSession: true,
+          autoRefreshToken: true
+        }
+      });
+    } catch (e) {
+      show('#setupScreen');
+      return;
+    }
+
+    bindUi();
+    registerDeepLink();
+
+    await consumeAuthCallback(window.location.href);
+
+    var got = await sb.auth.getSession();
+    var session = got && got.data && got.data.session;
+    if (session && session.user) {
+      await enterApp(session.user);
+    } else {
+      showAuth();
+    }
+
+    sb.auth.onAuthStateChange(function (event, sess) {
+      if (event === 'SIGNED_OUT') {
+        user = null;
+        showAuth();
+      } else if (event === 'SIGNED_IN' && sess && sess.user && (!user || user.id !== sess.user.id)) {
+        enterApp(sess.user);
+      }
+    });
+  }
+
+  function hideScreens() {
+    ['#bootScreen', '#setupScreen', '#authScreen', '#onboardScreen'].forEach(function (s) { $(s).hidden = true; });
+  }
+  function show(sel) {
+    hideScreens();
+    $('#appShell').hidden = true;
+    $('#fab').hidden = true;
+    $(sel).hidden = false;
+  }
+  function showAuth() {
+    show('#authScreen');
+  }
+  function showOnboard() {
+    var email = (user && user.email) || '';
+    $('#obEmail').textContent = email;
+    if (!$('#obMyName').value) $('#obMyName').value = suggestName();
+    if (!$('#obHouseName').value) $('#obHouseName').value = '우리 집';
+    show('#onboardScreen');
+  }
+  function suggestName() {
+    if (!user) return '';
+    var md = user.user_metadata || {};
+    var n = cleanName(md.name || md.full_name || md.nickname || '');
+    if (n) return n.slice(0, 12);
+    var email = String(user.email || '');
+    return cleanName(email.split('@')[0]).slice(0, 12);
+  }
+
+  async function enterApp(u) {
+    user = u;
+    $('#bootScreen').hidden = true;
+    try {
+      await loadHouses();
+    } catch (e) {
+      $('#bootScreen').hidden = true;
+      $('#authScreen').hidden = true;
+      show('#onboardScreen');
+      $('#obCreateErr').hidden = false;
+      $('#obCreateErr').textContent = errText(e);
+      return;
+    }
+    if (!houses.length) {
+      showOnboard();
+      return;
+    }
+    hideScreens();
+    $('#appShell').hidden = false;
+    $('#fab').hidden = false;
+    await openHouse(houses[0].id);
+    startEyes();
+  }
+
+  async function signInWithGoogle() {
+    var btn = $('#btnGoogleLogin');
+    var errEl = $('#authError');
+    errEl.hidden = true;
+    btn.disabled = true;
+    try {
+      var res = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: authRedirectUrl(),
+          skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' }
+        }
+      });
+      if (res.error) throw res.error;
+      if (!res.data || !res.data.url) throw new Error('로그인 주소를 받지 못했어요.');
+      var Browser = plugin('Browser');
+      if (isNative() && Browser) {
+        await Browser.open({ url: res.data.url, presentationStyle: 'popover' });
+      } else {
+        window.location.href = res.data.url;
+      }
+    } catch (e) {
+      errEl.textContent = errText(e);
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function registerDeepLink() {
+    var App = plugin('App');
+    if (!App || !App.addListener) return;
+    if (App.getLaunchUrl) {
+      App.getLaunchUrl().then(function (res) {
+        if (res && res.url) consumeAuthCallback(res.url);
+      }).catch(function () {});
+    }
+    App.addListener('appUrlOpen', async function (ev) {
+      var url = ev && ev.url;
+      if (!url) return;
+      var ok = await consumeAuthCallback(url);
+      if (ok) {
+        var Browser = plugin('Browser');
+        if (Browser && Browser.close) { try { await Browser.close(); } catch (e) {} }
+      }
+    });
+  }
+
+  async function consumeAuthCallback(rawUrl) {
+    if (!rawUrl || !sb) return false;
+    var code = null, errDesc = null;
+    try {
+      var u = new URL(rawUrl);
+      code = u.searchParams.get('code');
+      errDesc = u.searchParams.get('error_description') || u.searchParams.get('error');
+      if (!code && u.hash) {
+        var hp = new URLSearchParams(u.hash.replace(/^#/, ''));
+        code = hp.get('code');
+      }
+    } catch (e) { return false; }
+
+    if (errDesc) {
+      var errEl = $('#authError');
+      if (errEl) {
+        errEl.textContent = '로그인하지 못했어요. ' + decodeURIComponent(errDesc);
+        errEl.hidden = false;
+      }
+      return false;
+    }
+    if (!code) return false;
+
+    try {
+      var res = await sb.auth.exchangeCodeForSession(code);
+      if (res.error) throw res.error;
+      if (window.location.search.indexOf('code=') >= 0) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      if (res.data && res.data.session && res.data.session.user) {
+        await enterApp(res.data.session.user);
+        showToast('로그인했어요');
+        return true;
+      }
+      return true;
+    } catch (e) {
+      var el = $('#authError');
+      if (el) { el.textContent = errText(e); el.hidden = false; }
+      showAuth();
+      return false;
+    }
+  }
+
+  async function signOut() {
+    try { await sb.auth.signOut(); } catch (e) {}
+    stopRealtime();
+    user = null; house = null; houses = []; members = []; rooms = []; items = []; me = null; photoUrls = {};
+    closeAllSheets();
+    showAuth();
+  }
+
+  /* --------------------------------------------------------- 우리 집 만들기 */
+  async function createHouse(name, myName) {
+    var res = await sb.rpc('create_house', { p_name: name, p_display_name: myName });
+    if (res.error) throw new Error(translateRpcError(res.error, '우리 집을 만들지 못했어요.'));
+    var row = res.data || {};
+    await loadHouses();
+    if (!houses.length) throw new Error('우리 집이 만들어졌지만 목록을 읽지 못했어요. 잠시 뒤 다시 열어 주세요.');
+    var id = row.id || houses[houses.length - 1].id;
+    hideScreens();
+    $('#appShell').hidden = false;
+    $('#fab').hidden = false;
+    await openHouse(id);
+    startEyes();
+    showToast('우리 집을 만들었어요');
+  }
+
+  async function joinHouse(code, myName) {
+    var res = await sb.rpc('join_house_by_code', { p_code: code, p_display_name: myName });
+    if (res.error) throw new Error(translateRpcError(res.error, '초대 코드로 들어가지 못했어요.'));
+    var row = res.data || {};
+    await loadHouses();
+    if (!houses.length) throw new Error('집을 찾지 못했어요. 초대 코드를 다시 확인해 주세요.');
+    var id = row.id || houses[houses.length - 1].id;
+    hideScreens();
+    $('#appShell').hidden = false;
+    $('#fab').hidden = false;
+    await openHouse(id);
+    startEyes();
+    showToast('가족과 같은 집에 들어왔어요');
+  }
+
+  function translateRpcError(e, fallback) {
+    var m = (e && (e.message || e.details || e.hint)) || '';
+    if (/초대 코드/.test(m)) return m;
+    if (/P0002|no_data_found/i.test(m)) return '초대 코드를 찾지 못했어요. 코드를 다시 확인해 주세요.';
+    if (/duplicate|already/i.test(m)) return '이미 이 집에 들어와 있어요.';
+    if (/row-level security|permission denied/i.test(m)) return '이 작업을 할 권한이 없어요.';
+    return m || fallback;
+  }
+
+  /* ------------------------------------------------------------------ 토스트 */
+  var toastT = null;
+  function showToast(msg) {
+    var t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { t.classList.remove('show'); }, 2400);
+  }
+  function showLoadError(msg) {
+    var el = $('#loadErr');
+    if (!el) return;
+    $('#loadErrMsg').textContent = msg;
+    el.hidden = false;
+  }
+  function hideLoadError() { var el = $('#loadErr'); if (el) el.hidden = true; }
+
+
+  /* ================================================================ 지도 그림
+     (미니앱에서 확정된 SVG — 지붕·마당 강아지·방 아이콘·가구를 그대로 옮겼습니다) */
+  /* ---------- icons ---------- */
+  var GLYPHS=[
+    '<path d="M4 17v-9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9"/><path d="M3 17h18"/><path d="M4 13h16"/><path d="M6.5 9.5h4"/>',
+    '<rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M4 11h16"/><path d="M12 4.5V11"/>',
+    '<path d="M3 10h18"/><path d="M5 10v9M19 10v9"/><path d="M9 6.5h6l-1-3H10z"/>',
+    '<rect x="4" y="9" width="16" height="8" rx="2"/><path d="M4 9V7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V9"/><path d="M3 19h18"/>',
+    '<path d="M12 13v7"/><path d="M12 13c-5-1-7-6-7-6 5-1 7 3 7 6z"/><path d="M12 13c5-1 7-6 7-6-5-1-7 3-7 6z"/><path d="M8.5 20h7"/>',
+    '<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M4 12h16"/><path d="M9 7V4.5h6V7"/>'
+  ];
+  var KIND_GLYPH={room:0,living:3,kitchen:2,entrance:5,storage:1,bath:2,pantry:1};
+  function glyph(roomId){
+    var g=KIND_GLYPH[roomKind(roomById(roomId))];
+    if(g===undefined) g=0;
+    return '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">'+GLYPHS[g]+'</svg>';
+  }
+
+  /* ---------- house map ---------- */
+  function mBed(x,y){
+    return '<ellipse class="rug" cx="'+(x+30)+'" cy="'+(y+27)+'" rx="21" ry="3.4"/>'
+      +'<rect class="flc" x="'+(x+6)+'" y="'+(y+2)+'" width="8" height="21" rx="3.5"/>'
+      +'<rect class="fls" x="'+(x+11)+'" y="'+(y+7)+'" width="41" height="15" rx="5.5"/>'
+      +'<rect class="flc" x="'+(x+14)+'" y="'+(y+3)+'" width="15" height="7" rx="3.5"/>'
+      +'<path class="ln thin" d="M'+(x+17)+' '+(y+6.5)+'h9"/>'
+      +'<path class="ln thin" d="M'+(x+31)+' '+(y+8)+'v14"/>'
+      +'<path class="ln thin" d="M'+(x+37)+' '+(y+13)+'h10"/>';
+  }
+  function mSofaLamp(x,y){
+    return '<ellipse class="rug" cx="'+(x+25)+'" cy="'+(y+27)+'" rx="22" ry="3.6"/>'
+      +'<path class="fl" d="M'+(x+7)+' '+(y+14)+'v-4.5a3 3 0 0 1 3-3h24a3 3 0 0 1 3 3v4.5z"/>'
+      +'<rect class="fl" x="'+(x+3)+'" y="'+(y+11)+'" width="41" height="13" rx="6"/>'
+      +'<rect class="fla" x="'+(x+9)+'" y="'+(y+12.5)+'" width="9" height="6.5" rx="2.5"/>'
+      +'<path class="ln thin" d="M'+(x+23)+' '+(y+11)+'v13"/>'
+      +'<line class="ln" x1="'+(x+51)+'" y1="'+(y+8)+'" x2="'+(x+51)+'" y2="'+(y+24)+'"/>'
+      +'<path class="fla" d="M'+(x+45)+' '+(y+9)+'h12l-3-6h-6z"/>'
+      +'<line class="ln" x1="'+(x+46)+'" y1="'+(y+25)+'" x2="'+(x+56)+'" y2="'+(y+25)+'"/>';
+  }
+  function mStove(x,y){
+    return '<rect class="fl" x="'+(x+3)+'" y="'+(y+16)+'" width="50" height="10" rx="3"/>'
+      +'<circle class="flc" cx="'+(x+12)+'" cy="'+(y+21)+'" r="2.6"/>'
+      +'<circle class="flc" cx="'+(x+20)+'" cy="'+(y+21)+'" r="2.6"/>'
+      +'<path class="ln thin" d="M'+(x+29)+' '+(y+21)+'h20"/>'
+      +'<rect class="fls" x="'+(x+25)+'" y="'+(y+8)+'" width="17" height="8" rx="3"/>'
+      +'<line class="ln thin" x1="'+(x+23)+'" y1="'+(y+9)+'" x2="'+(x+44)+'" y2="'+(y+9)+'"/>'
+      +'<path class="ln thin" d="M'+(x+29)+' '+(y+6)+'c-2.2 -2 1.4 -3.4 0 -5.6"/>'
+      +'<path class="ln thin" d="M'+(x+36)+' '+(y+6)+'c-2.2 -2 1.4 -3.4 0 -5.6"/>'
+      +'<rect class="flc" x="'+(x+5)+'" y="'+(y+10)+'" width="12" height="6" rx="2"/>'
+      +'<circle class="fla" cx="'+(x+9)+'" cy="'+(y+8)+'" r="1.9"/>'
+      +'<circle class="fls" cx="'+(x+14)+'" cy="'+(y+8.5)+'" r="1.5"/>';
+  }
+  function mDoor(x,y){
+    return '<rect class="fl" x="'+(x+4)+'" y="'+(y+1)+'" width="20" height="26" rx="2.5"/>'
+      +'<rect class="flc" x="'+(x+7)+'" y="'+(y+4)+'" width="14" height="7.5" rx="1.5"/>'
+      +'<rect class="flc" x="'+(x+7)+'" y="'+(y+14.5)+'" width="14" height="7.5" rx="1.5"/>'
+      +'<circle class="fla" cx="'+(x+20)+'" cy="'+(y+13.5)+'" r="1.7"/>'
+      +'<rect class="fls" x="'+(x+29)+'" y="'+(y+19)+'" width="25" height="8" rx="2.5"/>'
+      +'<path class="ln thin" d="M'+(x+34)+' '+(y+23)+'h15"/>'
+      +'<path class="flc" d="M'+(x+36)+' '+(y+20)+'q1 -5 5 -5h3q4 0 5 5z"/>'
+      +'<circle class="fla" cx="'+(x+50)+'" cy="'+(y+16.6)+'" r="1.8"/>';
+  }
+  function mStorage(x,y){
+    return '<rect class="fl" x="'+(x+3)+'" y="'+(y+16)+'" width="23" height="12" rx="2.5"/>'
+      +'<rect class="fls" x="'+(x+6)+'" y="'+(y+5)+'" width="18" height="11" rx="2.5"/>'
+      +'<line class="ln thin" x1="'+(x+15)+'" y1="'+(y+5)+'" x2="'+(x+15)+'" y2="'+(y+16)+'"/>'
+      +'<line class="ln thin" x1="'+(x+3)+'" y1="'+(y+11)+'" x2="'+(x+26)+'" y2="'+(y+11)+'"/>'
+      +'<rect class="flc" x="'+(x+32)+'" y="'+(y+4)+'" width="24" height="14" rx="2.5"/>'
+      +'<line class="ln" x1="'+(x+44)+'" y1="'+(y+4)+'" x2="'+(x+44)+'" y2="'+(y+18)+'"/>'
+      +'<line class="ln thin" x1="'+(x+32)+'" y1="'+(y+11)+'" x2="'+(x+56)+'" y2="'+(y+11)+'"/>'
+      +'<path class="fl" d="M'+(x+46)+' '+(y+25)+'h8l-1.4 4h-5.2z"/>'
+      +'<path class="fls" d="M'+(x+50)+' '+(y+24)+'c-4 -1 -6 -5 -6 -5c4 -1 6 2 6 5z"/>'
+      +'<path class="fls" d="M'+(x+50)+' '+(y+24)+'c4 -1 6 -5 6 -5c-4 -1 -6 2 -6 5z"/>';
+  }
+  function mBath(x,y){
+    return '<rect class="fls" x="'+(x+3)+'" y="'+(y+12)+'" width="32" height="13" rx="6.5"/>'
+      +'<line class="ln thin" x1="'+(x+7)+'" y1="'+(y+19)+'" x2="'+(x+31)+'" y2="'+(y+19)+'"/>'
+      +'<circle class="flc" cx="'+(x+10)+'" cy="'+(y+9.5)+'" r="2.3"/>'
+      +'<circle class="flc" cx="'+(x+15.5)+'" cy="'+(y+7.4)+'" r="1.7"/>'
+      +'<circle class="flc" cx="'+(x+21)+'" cy="'+(y+10)+'" r="1.9"/>'
+      +'<path class="ln" d="M'+(x+43)+' '+(y+26)+'V'+(y+13)+'a5 5 0 0 1 10 0"/>'
+      +'<circle class="fla" cx="'+(x+53)+'" cy="'+(y+13)+'" r="2.6"/>'
+      +'<line class="ln thin" x1="'+(x+51)+'" y1="'+(y+18)+'" x2="'+(x+51)+'" y2="'+(y+21)+'"/>'
+      +'<line class="ln thin" x1="'+(x+55)+'" y1="'+(y+18)+'" x2="'+(x+55)+'" y2="'+(y+21)+'"/>';
+  }
+  function mPantry(x,y){
+    return '<rect class="flc" x="'+(x+15)+'" y="'+(y+1)+'" width="32" height="27" rx="3"/>'
+      +'<line class="ln thin" x1="'+(x+15)+'" y1="'+(y+10)+'" x2="'+(x+47)+'" y2="'+(y+10)+'"/>'
+      +'<line class="ln thin" x1="'+(x+15)+'" y1="'+(y+19)+'" x2="'+(x+47)+'" y2="'+(y+19)+'"/>'
+      +'<rect class="fls" x="'+(x+19)+'" y="'+(y+4)+'" width="5" height="6" rx="1"/>'
+      +'<rect class="fla" x="'+(x+27)+'" y="'+(y+5)+'" width="5" height="5" rx="1"/>'
+      +'<rect class="flc" x="'+(x+36)+'" y="'+(y+4)+'" width="6" height="6" rx="1"/>'
+      +'<rect class="flc" x="'+(x+19)+'" y="'+(y+13)+'" width="6" height="6" rx="1"/>'
+      +'<rect class="fls" x="'+(x+29)+'" y="'+(y+14)+'" width="5" height="5" rx="1"/>'
+      +'<rect class="fla" x="'+(x+38)+'" y="'+(y+13)+'" width="4" height="6" rx="1"/>'
+      +'<rect class="flc" x="'+(x+19)+'" y="'+(y+22)+'" width="5" height="5" rx="1"/>'
+      +'<rect class="fls" x="'+(x+28)+'" y="'+(y+22)+'" width="6" height="5" rx="1"/>'
+      +'<rect class="fla" x="'+(x+37)+'" y="'+(y+22)+'" width="5" height="5" rx="1"/>';
+  }
+  /* 방 종류는 id가 아니라 이름으로도 알아본다 (안방·아이방·서재 등은 모두 같은 침대 아이콘) */
+  function roomKind(r){
+    if(!r) return 'room';
+    var id=String(r.id||''), nm=String(r.name||'');
+    if(id==='living'||/거실/.test(nm)) return 'living';
+    if(id==='kitchen'||/주방|부엌/.test(nm)) return 'kitchen';
+    if(id==='entrance'||/현관/.test(nm)) return 'entrance';
+    if(id==='bath'||/화장실|욕실/.test(nm)) return 'bath';
+    if(id==='storage'||/창고|베란다|발코니/.test(nm)) return 'storage';
+    if(/펜트리|팬트리|식료품/.test(nm)) return 'pantry';
+    return 'room';
+  }
+  function motifFor(r){
+    var k=roomKind(r);
+    return {living:mSofaLamp,kitchen:mStove,entrance:mDoor,storage:mStorage,bath:mBath,pantry:mPantry}[k] || mBed;
+  }
+
+  /* 지붕 실루엣에 처마 끝단을 한 덩어리로 붙여 이음선이 생기지 않게 한다 */
+  var ROOF_D='M8 112 L152 24 Q170 9 188 24 L332 112 L334.5 112 Q339 112 339 117 Q339 122 334 122 H6 Q1 122 1 117 Q1 112 5.5 112 Z';
+  function cloudPuff(x,y,sc){
+    return '<g class="cloud" transform="translate('+x+','+y+') scale('+sc+')">'
+      +'<ellipse cx="0" cy="0" rx="17" ry="8.5"/><ellipse cx="13" cy="4" rx="12" ry="6.5"/>'
+      +'<ellipse cx="-14" cy="4" rx="11" ry="6"/><ellipse cx="1" cy="6.4" rx="18" ry="5"/></g>';
+  }
+  function bushPuff(x,y,sc){
+    return '<g transform="translate('+x+','+y+') scale('+sc+')">'
+      +'<ellipse cx="0" cy="7.5" rx="16" ry="3" fill="var(--ink)" opacity=".07"/>'
+      +'<circle class="bush" cx="-8" cy="0" r="7.6"/><circle class="bush" cx="8" cy="0" r="7.6"/>'
+      +'<circle class="bush" cx="0" cy="-5.4" r="8.6"/>'
+      +'<circle class="bush-hi" cx="-3.4" cy="-8" r="2.8"/><circle class="bush-hi" cx="4.6" cy="-6.4" r="2.1"/></g>';
+  }
+  /* 마당에 앉아 있는 강아지 (꼬리 살랑살랑) */
+  function pupArt(x,y,s){
+    var earL='M-7 -25.5C-12.6 -26.6 -15.4 -21 -14.6 -15C-14.1 -11.2 -12 -9.2 -10.6 -9.6C-9.4 -9.9 -9.2 -12 -9.6 -15.4C-9.9 -18.6 -8.6 -23.2 -7 -25.5Z';
+    return '<g transform="translate('+x+','+y+') scale('+s+')">'
+      +'<ellipse cx="0" cy=".8" rx="13" ry="3.1" fill="var(--ink)" opacity=".07"/>'
+      +'<g class="pup-tail"><path d="M9 -3.4c6 .8 9.6 -1.4 8.8 -5.6" fill="none" stroke="var(--ink)" stroke-width="5.8" stroke-linecap="round"/>'
+        +'<path d="M9 -3.4c6 .8 9.6 -1.4 8.8 -5.6" fill="none" stroke="var(--pup)" stroke-width="3" stroke-linecap="round"/></g>'
+      +'<path class="pup-body" d="M-10 0c-1.1 -7.4 .6 -12.6 6.4 -14.2h7.2c5.8 1.6 7.5 6.8 6.4 14.2z"/>'
+      +'<rect class="pup-body" x="-6.6" y="-7.8" width="5.4" height="7.8" rx="2.6"/>'
+      +'<rect class="pup-body" x="1.2" y="-7.8" width="5.4" height="7.8" rx="2.6"/>'
+      +'<path class="pup-line" d="M-5.1 -1.3q1.2 1.1 2.4 0M2.7 -1.3q1.2 1.1 2.4 0" stroke-width="1"/>'
+      +'<path d="M-7.4 -10.6Q0 -8 7.4 -10.6" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>'
+      +'<circle cx="0" cy="-7.2" r="1.7" fill="var(--butter-deep)" stroke="var(--ink)" stroke-width="1"/>'
+      +'<path class="pup-ear" d="'+earL+'"/><path class="pup-ear" d="'+earL+'" transform="scale(-1,1)"/>'
+      +'<circle class="pup-body" cx="0" cy="-19.4" r="8.6"/>'
+      +'<circle cx="-5.9" cy="-18.2" r="1.7" fill="var(--accent)" opacity=".26"/>'
+      +'<circle cx="5.9" cy="-18.2" r="1.7" fill="var(--accent)" opacity=".26"/>'
+      +'<ellipse class="pup-muzzle" cx="0" cy="-16.2" rx="4.6" ry="3.6"/>'
+      +'<ellipse class="pup-ink" cx="0" cy="-17.3" rx="2.1" ry="1.5"/>'
+      +'<path class="pup-line" d="M0 -15.8v1.1M0 -14.7q-1.5 1.7 -3 .3M0 -14.7q1.5 1.7 3 .3"/>'
+      +'<circle class="pup-ink" cx="-3.5" cy="-20.9" r="1.5"/>'
+      +'<circle class="pup-ink" cx="3.5" cy="-20.9" r="1.5"/>'
+      +'<g transform="translate(4,-33)"><g class="pup-heart"><path d="M0 .4C-.9 -1.7 -3.7 -1.9 -3.7 .3c0 1.9 2.5 3.3 3.7 4.4C1.2 3.6 3.7 2.2 3.7 .3 3.7 -1.9 .9 -1.7 0 .4Z" fill="var(--accent)"/></g></g>'
+      +'</g>';
+  }
+  function renderHouse(){
+    var svg=$('#houseSvg');
+    if(!svg) return;
+    var n=Math.max(1,rooms.length), rows=Math.ceil(n/2);
+    var rh=(n<=2? 78 : n<=4? 72 : n<=6? 64 : 58), gap=8;
+    var wallTop=110, roomsTop=136, padB=12;
+    var wallH=(roomsTop-wallTop)+rows*rh+(rows-1)*gap+padB;
+    var wallBottom=wallTop+wallH;
+    var H=wallBottom+46;
+    svg.setAttribute('viewBox','0 0 340 '+H);
+    svg.setAttribute('aria-label','우리 집 지도, 방 '+n+'개');
+    var c=counts(), out=[];
+    out.push('<defs>'
+      +'<linearGradient id="skyGrad" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" style="stop-color:var(--sky1)"/><stop offset="1" style="stop-color:var(--sky2)"/></linearGradient>'
+      +'<linearGradient id="eaveGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ink);stop-opacity:.14"/><stop offset="1" style="stop-color:var(--ink);stop-opacity:0"/></linearGradient>'
+      +'<clipPath id="roofClip"><path d="'+ROOF_D+'"/></clipPath>'
+      +'</defs>');
+    /* 하늘 */
+    out.push('<rect class="sky" x="0" y="0" width="340" height="'+H+'" rx="16"/>');
+    out.push(cloudPuff(52,56,0.95));
+    out.push(cloudPuff(296,42,0.8));
+    out.push(cloudPuff(302,88,0.55));
+    /* 굴뚝 연기 */
+    out.push('<circle class="smoke" cx="268" cy="22" r="4.4"/>');
+    out.push('<circle class="smoke s2" cx="278" cy="13" r="3.4"/>');
+    out.push('<circle class="smoke s3" cx="264" cy="6" r="2.8"/>');
+    /* 굴뚝 */
+    out.push('<rect class="chimney" x="253" y="33" width="26" height="54" rx="5"/>');
+    out.push('<rect class="chimney" x="247" y="26" width="38" height="11" rx="4"/>');
+    out.push('<path class="brick" d="M254 47h24M254 61h24M254 75h24"/>');
+    /* 벽 (지붕·처마 뒤로 위쪽을 밀어 넣어 틈이 없게) */
+    var wallPath='M24 '+wallTop+'H316V'+(wallBottom-16)+'Q316 '+wallBottom+' 300 '+wallBottom+'H40Q24 '+wallBottom+' 24 '+(wallBottom-16)+'Z';
+    out.push('<path class="wallbg" d="'+wallPath+'"/>');
+    /* 지붕 + 기와선 */
+    out.push('<path class="roof" d="'+ROOF_D+'"/>');
+    var sh='';
+    [42,60,78,96].forEach(function(y){ sh+='<path class="roof-line" d="M0 '+y+'H340"/>'; });
+    [[42,60],[60,78],[78,96],[96,112]].forEach(function(pr,i){
+      var step=(i%2? 27:23), off=(i%2? 13: 5);
+      for(var x=off;x<340;x+=step) sh+='<path class="roof-line" d="M'+x+' '+pr[0]+'V'+pr[1]+'"/>';
+    });
+    out.push('<g clip-path="url(#roofClip)">'+sh+'</g>');
+    /* 처마 널 (지붕 아래 띠) */
+    out.push('<g clip-path="url(#roofClip)"><rect class="eave-band" x="0" y="111.6" width="340" height="10.4"/></g>');
+    out.push('<path class="roof-shine" d="M64 92 L110 64"/>');
+    out.push('<path class="roof-shine" d="M232 74 L268 96" style="opacity:.18"/>');
+    /* 마당 */
+    var g=wallBottom;
+    out.push('<path class="grass" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+' L340 '+H+' L0 '+H+' Z"/>');
+    /* 관목 */
+    out.push(bushPuff(30,g+11,1));
+    out.push(bushPuff(311,g+13,0.94));
+    /* 화분 */
+    out.push('<path class="leaf" d="M118 '+(g+21)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
+    out.push('<path class="leaf" d="M118 '+(g+20)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
+    out.push('<path class="leaf" d="M118 '+(g+20)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
+    out.push('<rect class="pot" x="107" y="'+(g+21)+'" width="22" height="4" rx="2"/>');
+    out.push('<path class="pot" d="M108 '+(g+24)+'h20l-3 10h-14z"/>');
+    /* 현관 매트 + 디딤돌 */
+    out.push('<rect class="mat" x="144" y="'+(g+10)+'" width="52" height="12" rx="6"/>');
+    out.push('<path class="mat-line" d="M154 '+(g+14)+'h10M154 '+(g+18)+'h10"/>');
+    out.push('<ellipse class="stone" cx="212" cy="'+(g+26)+'" rx="9" ry="3.6"/>');
+    out.push('<ellipse class="stone" cx="232" cy="'+(g+34)+'" rx="7.5" ry="3"/>');
+    /* 작은 꽃 */
+    out.push('<circle class="flower" cx="62" cy="'+(g+17)+'" r="2.6"/><circle class="flower-c" cx="62" cy="'+(g+17)+'" r="1"/>');
+    out.push('<circle class="flower" cx="86" cy="'+(g+31)+'" r="2.2"/><circle class="flower-c" cx="86" cy="'+(g+31)+'" r=".9"/>');
+    out.push('<circle class="flower" cx="243" cy="'+(g+13)+'" r="2.4"/><circle class="flower-c" cx="243" cy="'+(g+13)+'" r=".9"/>');
+    out.push('<circle class="flower" cx="299" cy="'+(g+37)+'" r="2"/><circle class="flower-c" cx="299" cy="'+(g+37)+'" r=".8"/>');
+    /* 마당 강아지 */
+    out.push(pupArt(270,g+41,1));
+    /* 처마 그늘 */
+    out.push('<rect class="eaveshadow" x="26" y="122" width="288" height="12" rx="4"/>');
+    /* 방 */
+    var colW=134, gx=8, xL=32, xR=xL+colW+gx;
+    rooms.forEach(function(r,i){
+      var row=Math.floor(i/2);
+      var odd=(n%2===1)&&(i===n-1);
+      var rx= odd? xL : (i%2===0? xL : xR);
+      var rw= odd? 276 : colW;
+      var ry= roomsTop+row*(rh+gap);
+      var cnt=c.map[r.id]||0;
+      var kind=roomKind(r);
+      var fs=Math.min(rw<150?11.5:12.5, Math.floor((rw-46)/Math.max(1,r.name.length)));
+      fs=Math.max(8,Math.min(fs,12.5));
+      out.push('<g class="room k-'+kind+(cnt?'':' zero')+'" data-room="'+esc(r.id)+'" tabindex="0" role="button" aria-label="'+esc(r.name)+'">');
+      out.push('<rect class="rbg" x="'+rx+'" y="'+ry+'" width="'+rw+'" height="'+rh+'" rx="12"/>');
+      out.push('<rect class="rfloor" x="'+(rx+2)+'" y="'+(ry+rh-11)+'" width="'+(rw-4)+'" height="8" rx="6"/>');
+      var ms=(rh>=74? 1.32 : rh>=62? 1.1 : 1);
+      var mh=30*ms, mw=58*ms;
+      var my=ry+Math.max(22,rh-mh-2);
+      var mx=rx+Math.round((rw-mw)/2);
+      var mcx=mx+mw/2, mcy=my+mh/2;
+      out.push('<g transform="translate('+mcx.toFixed(1)+','+mcy.toFixed(1)+') scale('+ms+') translate('+(-mcx).toFixed(1)+','+(-mcy).toFixed(1)+')">'
+        +motifFor(r)(mx,my)+'</g>');
+      out.push('<text class="rname" x="'+(rx+11)+'" y="'+(ry+18)+'" style="font-size:'+fs+'px">'+esc(r.name)+'</text>');
+      if(cnt) out.push('<g class="cnt has" transform="translate('+(rx+rw-14)+','+(ry+14)+')"><circle r="11"/><text y="3.6">'+cnt+'</text></g>');
+      out.push('</g>');
+    });
+    svg.innerHTML=out.join('');
+  }
+
+
+  /* ================================================================ 렌더링 */
+  var lastCountSig = '';
+
+  function renderHousePill() {
+    var el = $('#hpAvs');
+    if (!el) return;
+    var out = '';
+    var shown = members.slice(0, 2);
+    shown.forEach(function (m) {
+      var c = typeof m.color_index === 'number' ? m.color_index : 0;
+      var mine = user && m.user_id === user.id;
+      out += '<span class="hpav mc' + c + (mine ? ' on' : '') + '">' + esc(initialOf(m.display_name)) + '</span>';
+    });
+    if (members.length > shown.length) {
+      out += '<span class="hpav add">+' + (members.length - shown.length) + '</span>';
+    }
+    el.innerHTML = out;
+  }
+
+  function render() {
+    var sig = JSON.stringify(counts().map);
+    if (sig !== lastCountSig) { lastCountSig = sig; renderHouse(); }
+
+    var mapCard = $('#mapCard');
+    document.body.classList.toggle('searching', !!q);
+    if (q) {
+      if (mapCard) mapCard.hidden = true;
+      $('#roomPanel').hidden = true;
+      $('#searchPanel').hidden = false;
+      renderSearch();
+    } else {
+      if (mapCard) mapCard.hidden = false;
+      $('#searchPanel').hidden = true;
+      $('#roomPanel').hidden = false;
+      renderRoom();
+    }
+    renderMapStates();
+  }
+
+  function renderMapStates() {
+    $$('.house .room').forEach(function (g) {
+      var id = g.getAttribute('data-room');
+      g.classList.toggle('sel', !q && id === selected);
+      var hit = false;
+      if (q) {
+        hit = items.some(function (it) { return it.room_id === id && itemMatches(it, q); });
+      }
+      g.classList.toggle('hit', hit);
+    });
+  }
+
+  function byChip(name, color) {
+    return '<span class="byname ' + mcOfColor(color) + '"><i aria-hidden="true"></i>' + esc(name) + '</span>';
+  }
+
+  /* 물건 하나 = 칩 하나. 칩을 누르면 그 자리의 사진·방·등록자·자세한 위치가 열린다. */
+  function itemChip(g, it, hit) {
+    return '<button type="button" class="ichip' + (hit ? ' hit' : '') + '" data-open="' + esc(g.key) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 자세한 위치 보기">'
+      + markText(it.name, q ? qRaw : '') + '</button>';
+  }
+
+  /* 한 자리(수납 장소)에 같이 든 물건들을 칩으로 모아 한 장의 카드로. */
+  function groupCard(g, showRoom, hits) {
+    var first = g.items[0] || {};
+    var color = byColorOf(first);
+    var thumb;
+    if (g.photo_path && photoUrl(g.photo_path)) {
+      thumb = '<img class="gphoto" src="' + esc(photoUrl(g.photo_path)) + '" alt="" loading="lazy" />';
+    } else {
+      thumb = '<span class="gph" aria-hidden="true">' + glyph(g.room_id) + '</span>';
+    }
+    var head = '<div class="ghead">' + thumb
+      + (showRoom ? '<span class="rbadge">' + esc(roomName(g.room_id)) + '</span>' : '')
+      + '<span class="spacer"></span>'
+      + byChip(byNameOf(first), color)
+      + '</div>';
+    return '<article class="gcard ' + mcOfColor(color) + '">'
+      + head
+      + '<div class="gchips">' + g.items.map(function (it) { return itemChip(g, it, hits && hits[it.id]); }).join('') + '</div>'
+      + '</article>';
+  }
+
+  function renderRoom() {
+    var r = roomById(selected) || { name: '우리 집' };
+    var groups = groupItems(itemsInRoom(selected));
+    var count = groups.reduce(function (n, g) { return n + g.items.length; }, 0);
+    $('#roomTitle').textContent = r.name;
+    $('#roomMeta').textContent = count ? '물건 ' + count + '개 · 눌러서 위치 보기' : '';
+    var el = $('#spotList');
+    if (!groups.length) {
+      el.innerHTML = '<div class="empty"><div class="big">' + esc(r.name) + '엔 아직 등록된 물건이 없어요</div>'
+        + '<p>어디에 뭐를 두는지 한 번만 알려 주면,<br />다음부터는 여기서 바로 찾아요.</p>'
+        + '<button type="button" class="btn" data-add="' + esc(selected) + '">＋ ' + esc(r.name) + '에 물건 추가</button></div>';
+      return;
+    }
+    el.innerHTML = groups.map(function (g) { return groupCard(g, false, null); }).join('');
+    $$('.gcard', el).forEach(function (node, i) { node.style.animationDelay = (i * 45) + 'ms'; });
+  }
+
+  function renderSearch() {
+    var groups = [], hitsTotal = 0, total = 0;
+    allGroups().forEach(function (g) {
+      if (!groupMatches(g, q)) return;
+      var hits = {}, hc = 0;
+      g.items.forEach(function (it) {
+        if (norm(it.name).indexOf(q) >= 0) { hits[it.id] = 1; hc++; }
+      });
+      hitsTotal += hc; total += g.items.length;
+      groups.push({ g: g, hits: hits, hc: hc });
+    });
+    groups.sort(function (a, b) { return (b.hc - a.hc) || String(a.g.t || '').localeCompare(String(b.g.t || '')); });
+    $('#searchTitle').textContent = '‘' + qRaw + '’';
+    $('#searchMeta').textContent = groups.length ? (hitsTotal ? '이름 일치 ' + hitsTotal + '개 · ' : '') + '물건 ' + total + '개' : '못 찾았어요';
+    var el = $('#searchList');
+    if (!groups.length) {
+      el.innerHTML = '<div class="empty">'
+        + '<svg viewBox="0 0 120 74" style="width:104px;height:64px;margin:0 auto 6px;display:block" aria-hidden="true">'
+          + '<ellipse cx="45" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
+          + '<ellipse cx="80" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
+          + '<circle cx="45" cy="46" r="7" fill="var(--ink)"/><circle cx="80" cy="46" r="7" fill="var(--ink)"/>'
+          + '<circle cx="42.5" cy="43" r="2.3" fill="var(--bg)"/><circle cx="77.5" cy="43" r="2.3" fill="var(--bg)"/>'
+          + '<path d="M58 66 q4.5 -4 9 0" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/>'
+        + '</svg>'
+        + '<div class="big">‘' + esc(qRaw) + '’은 아직 등록된 물건이 없어요</div>'
+        + '<p>어디에 두는지 알려 주면<br />다음부턴 바로 찾아드릴게요.</p>'
+        + '<button type="button" class="btn primary" data-add-q="1">‘' + esc(qRaw) + '’ 물건 추가하기</button>'
+        + '</div>';
+      return;
+    }
+    el.innerHTML = groups.map(function (x) { return groupCard(x.g, true, x.hits); }).join('');
+    $$('.gcard', el).forEach(function (node, i) { node.style.animationDelay = (i * 45) + 'ms'; });
+  }
+
+  /* ================================================================ 시트 공통 */
+  var openCount = 0;
+  function openSheetEl(wrap) {
+    if (!wrap || !wrap.hidden) return;
+    wrap.hidden = false;
+    openCount++;
+    document.body.classList.add('lock');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { wrap.classList.add('open'); });
+    });
+  }
+  function closeSheetEl(wrap) {
+    if (!wrap || wrap.hidden) return;
+    wrap.classList.remove('open');
+    openCount = Math.max(0, openCount - 1);
+    if (!openCount) document.body.classList.remove('lock');
+    setTimeout(function () {
+      if (!wrap.classList.contains('open')) wrap.hidden = true;
+    }, 300);
+  }
+  function closeAllSheets() {
+    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap'].forEach(function (s) {
+      var el = $(s);
+      if (el) { el.classList.remove('open'); el.hidden = true; }
+    });
+    openCount = 0;
+    document.body.classList.remove('lock');
+    sheetOpen = detailOpen = famOpen = roomOpen = setOpen = false;
+  }
+
+  /* ============================================================ 자세한 위치 */
+  var detailWrap = $('#detailWrap'), detailBody = $('#dBody');
+  var detailOpen = false, detailState = null;
+
+  function groupByKey(key) {
+    var gs = allGroups();
+    for (var i = 0; i < gs.length; i++) if (gs[i].key === key) return gs[i];
+    return null;
+  }
+
+  function openDetail(key, itemId) {
+    detailState = { key: key, itemId: itemId || '' };
+    if (!renderDetail()) return;
+    if (detailOpen) return;
+    openSheetEl(detailWrap);
+    detailOpen = true;
+  }
+
+  function renderDetail() {
+    if (!detailState) return false;
+    var g = groupByKey(detailState.key);
+    if (!g && detailState.itemId) {
+      var it0 = findItem(detailState.itemId);
+      if (it0) {
+        var gs = allGroups();
+        for (var i = 0; i < gs.length; i++) {
+          if (gs[i].items.some(function (x) { return x.id === it0.id; })) { g = gs[i]; detailState.key = g.key; break; }
+        }
+      }
+    }
+    if (!g) { closeDetail(true); return false; }
+    var it = null;
+    g.items.forEach(function (x) { if (x.id === detailState.itemId) it = x; });
+    if (!it) it = g.items[0];
+    detailState.itemId = it.id;
+
+    var title = it.name;
+    var photo = (g.photo_path && photoUrl(g.photo_path))
+      ? '<img src="' + esc(photoUrl(g.photo_path)) + '" alt="' + esc(title) + ' 사진" />'
+      : glyph(g.room_id) + '<span class="dph-note">사진을 넣으면 여기에 크게 보여요</span>';
+    var loc = g.detail
+      ? '<div class="dloc"><div class="dlochead"><span aria-hidden="true">📍</span> 자세한 위치</div><p class="big">' + markText(g.detail, q ? qRaw : '') + '</p></div>'
+      : '<div class="dloc empty"><div class="dlochead"><span aria-hidden="true">📍</span> 자세한 위치</div><p>아직 자세한 위치를 안 적었어요. 수정하기로 몇 번째 칸인지 적어 두면 가족도 바로 찾아요.</p></div>';
+
+    var siblings = '';
+    if (g.items.length > 1) {
+      siblings = '<div class="dsect"><p class="seclabel">같이 있는 물건 <span class="rmeta">' + g.items.length + '개</span></p>'
+        + '<div class="chips">' + g.items.map(function (x) {
+          var on = x.id === it.id;
+          return '<button type="button" class="tag' + (on ? ' hit' : '') + '" data-open="' + esc(g.key) + '" data-item="' + esc(x.id) + '">' + esc(x.name) + '</button>';
+        }).join('') + '</div></div>';
+    }
+
+    detailBody.innerHTML = '<div class="dtop">'
+        + '<span class="rbadge">' + esc(roomName(g.room_id)) + '</span>'
+        + '<span class="spacer"></span>'
+        + '<button type="button" class="xbtn" data-close-detail aria-label="닫기">✕</button>'
+      + '</div>'
+      + '<h3 class="dtitle" id="dTitle">' + markText(title, q ? qRaw : '') + '</h3>'
+      + '<div class="dphoto">' + photo + '</div>'
+      + loc
+      + siblings
+      + '<div class="dsect"><p class="seclabel">등록한 사람</p>'
+        + '<span class="who ' + mcOfColor(byColorOf(it)) + '"><i class="wd" aria-hidden="true"></i>' + esc(byNameOf(it)) + '</span>'
+      + '</div>'
+      + '<div class="dfoot"><button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button></div>';
+    return true;
+  }
+
+  function closeDetail(instant) {
+    if (!detailOpen && !instant) return;
+    detailOpen = false;
+    closeSheetEl(detailWrap);
+    if (instant) { detailWrap.hidden = true; }
+  }
+
+  /* ================================================================= 폼 시트 */
+  var sheetWrap = $('#sheetWrap'), form = $('#sheetForm');
+  var sheetOpen = false;
+  var editGroup = null;
+  var pickRoom = '';
+  var photoPath = '';       // Storage 에 이미 있는 사진
+  var photoLocal = '';      // 방금 고른 사진(아직 업로드 전, dataURL)
+  var photoRemoved = false;
+
+  function buildRoomPick() {
+    var el = $('#roomPick');
+    if (!el) return;
+    el.innerHTML = rooms.map(function (r) {
+      return '<button type="button" class="rpick' + (r.id === pickRoom ? ' on' : '') + '" data-pick="' + esc(r.id) + '">' + esc(r.name) + '</button>';
+    }).join('');
+  }
+
+  function setPhotoPreview() {
+    var prev = $('#photoPrev'), img = $('#photoImg');
+    var src = photoLocal || (photoPath ? photoUrl(photoPath) : '');
+    if (src) {
+      img.src = src;
+      prev.hidden = false;
+    } else {
+      img.removeAttribute('src');
+      prev.hidden = true;
+    }
+  }
+
+  function detailSegs(v) { return String(v || '').split('·').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function buildQuick() {
+    var segs = detailSegs($('#fDetail').value);
+    $('#qChips').innerHTML = QUICK.map(function (c) {
+      var on = segs.indexOf(c) >= 0;
+      return '<button type="button" class="qc' + (on ? ' on' : '') + '" data-qc="' + esc(c) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c) + '</button>';
+    }).join('');
+  }
+
+  function resetAi() {
+    $('#aiPanel').hidden = true;
+    $('#aiBtn').setAttribute('aria-expanded', 'false');
+    $('#aiCandidates').innerHTML = '';
+    $('#aiMock').hidden = false;
+    $('#aiHeadText').textContent = '사진 한 장이면 이렇게 채워져요';
+    $('#aiNote').hidden = false;
+  }
+
+  function openSheetNew(roomId, prefill) {
+    editGroup = null;
+    pickRoom = roomId || selected || (rooms[0] || {}).id || '';
+    $('#sheetTitle').textContent = '새 물건 추가';
+    $('#fName').value = prefill || '';
+    $('#fDetail').value = '';
+    $('#fItems').value = '';
+    $('#fName').classList.remove('bad');
+    $('#errName').hidden = true;
+    photoPath = ''; photoLocal = ''; photoRemoved = false;
+    $('#fPhoto').value = '';
+    setPhotoPreview();
+    $('#delBtn').hidden = true;
+    $('#confirmDel').hidden = true;
+    $('#sheetFoot').hidden = false;
+    $('#saveBtn').textContent = '저장하기';
+    $('#saveBtn').disabled = false;
+    resetAi();
+    buildRoomPick();
+    buildQuick();
+    openSheetEl(sheetWrap);
+    sheetOpen = true;
+  }
+
+  function openSheetEdit(group) {
+    editGroup = group;
+    var first = group.items[0] || {};
+    pickRoom = group.room_id;
+    $('#sheetTitle').textContent = '물건 고치기';
+    $('#fName').value = first.name || '';
+    $('#fDetail').value = group.detail || '';
+    $('#fItems').value = group.items.slice(1).map(function (it) { return it.name; }).join(', ');
+    $('#fName').classList.remove('bad');
+    $('#errName').hidden = true;
+    photoPath = group.photo_path || '';
+    photoLocal = ''; photoRemoved = false;
+    $('#fPhoto').value = '';
+    setPhotoPreview();
+    $('#delBtn').hidden = false;
+    $('#confirmDel').hidden = true;
+    $('#sheetFoot').hidden = false;
+    $('#saveBtn').textContent = '수정 완료';
+    $('#saveBtn').disabled = false;
+    var n = group.items.length;
+    $('#delText').innerHTML = n > 1
+      ? '이 자리에 있는 물건 <b>' + n + '개</b>를 한꺼번에 지울까요?<br />적어 둔 자세한 위치도 함께 사라져요.'
+      : '이 물건을 지울까요?<br />적어 둔 자세한 위치도 함께 사라져요.';
+    resetAi();
+    buildRoomPick();
+    buildQuick();
+    openSheetEl(sheetWrap);
+    sheetOpen = true;
+  }
+
+  function closeSheet() {
+    if (!sheetOpen) return;
+    sheetOpen = false;
+    closeSheetEl(sheetWrap);
+    editGroup = null;
+    photoLocal = '';
+  }
+
+  async function saveItem() {
+    var wasEdit = !!editGroup;
+    var name = cleanName($('#fName').value);
+    if (!name) {
+      $('#fName').classList.add('bad');
+      $('#errName').hidden = false;
+      $('#fName').focus();
+      setTimeout(function () { $('#fName').classList.remove('bad'); }, 400);
+      return;
+    }
+    $('#errName').hidden = true;
+
+    var extras = $('#fItems').value.split(',').map(cleanName).filter(Boolean);
+    var names = [name].concat(extras).filter(function (v, i, arr) {
+      return v && arr.indexOf(v) === i;
+    });
+    var detail = cleanName($('#fDetail').value);
+    var room = pickRoom || (rooms[0] || {}).id;
+    var myName = (me && me.display_name) || suggestName() || '가족';
+    var myColor = me && typeof me.color_index === 'number' ? me.color_index : 0;
+
+    var btn = $('#saveBtn');
+    btn.disabled = true;
+    btn.textContent = '저장 중…';
+
+    var newPath = null;
+    var saved = false;
+    try {
+      var path = photoPath;
+      if (photoLocal) {
+        newPath = await uploadPhoto(photoLocal);
+        path = newPath;
+      } else if (photoRemoved) {
+        path = '';
+      }
+
+      if (editGroup) {
+        var pool = editGroup.items.slice();
+        var used = {};
+        for (var i = 0; i < names.length; i++) {
+          var nm = names[i];
+          var match = null;
+          for (var j = 0; j < pool.length; j++) {
+            if (!used[pool[j].id] && pool[j].name === nm) { match = pool[j]; break; }
+          }
+          if (match) {
+            used[match.id] = 1;
+            var changed = match.room_id !== room || (match.detail || '') !== detail || (match.photo_path || '') !== path;
+            if (changed) {
+              var up = await sb.from('findme_items').update({ room_id: room, detail: detail, photo_path: path || null }).eq('id', match.id);
+              dbErr(up);
+            }
+          } else {
+            var insRow = await sb.from('findme_items').insert({
+              house_id: house.id,
+              room_id: room,
+              name: nm,
+              detail: detail,
+              photo_path: path || null,
+              created_by_user_id: user.id,
+              created_by_name: myName,
+              created_by_color: myColor
+            });
+            dbErr(insRow);
+          }
+        }
+        var leftovers = pool.filter(function (p) { return !used[p.id]; });
+        if (leftovers.length) {
+          var del = await sb.from('findme_items').delete().in('id', leftovers.map(function (l) { return l.id; }));
+          dbErr(del);
+        }
+        var oldPath = editGroup.photo_path || '';
+        if (oldPath && oldPath !== path) await deletePhoto(oldPath);
+      } else {
+        var rows = names.map(function (nm) {
+          return {
+            house_id: house.id,
+            room_id: room,
+            name: nm,
+            detail: detail,
+            photo_path: path || null,
+            created_by_user_id: user.id,
+            created_by_name: myName,
+            created_by_color: myColor
+          };
+        });
+        var ins = await sb.from('findme_items').insert(rows);
+        dbErr(ins);
+      }
+      saved = true;
+
+      await loadHouseData();
+      selected = room;
+      $('#q').value = ''; q = ''; qRaw = ''; $('#clearQ').hidden = true;
+      renderHouse();
+      render();
+      closeSheet();
+      happy();
+      showToast(wasEdit ? '고쳤어요' : '물건을 등록했어요');
+      hideLoadError();
+    } catch (e) {
+      if (newPath && !saved) await deletePhoto(newPath);
+      showToast(errText(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = wasEdit ? '수정 완료' : '저장하기';
+    }
+  }
+
+  async function deleteGroup(group) {
+    if (!group) return;
+    try {
+      var del = await sb.from('findme_items').delete().in('id', group.items.map(function (it) { return it.id; }));
+      dbErr(del);
+      if (group.photo_path) await deletePhoto(group.photo_path);
+      await loadHouseData();
+      if (!roomById(selected)) selected = (rooms[0] || {}).id || '';
+      renderHouse();
+      render();
+      closeSheet();
+      if (detailOpen) closeDetail(true);
+      showToast('물건을 지웠어요');
+    } catch (e) {
+      showToast(errText(e));
+    }
+  }
+
+  /* ============================================================== AI 사진 인식 */
+  var AI_MAX_SIDE = 1024;
+
+  function aiEndpoint() {
+    var base = String(CFG.SUPABASE_URL || '').replace(/\/+$/, '');
+    return base ? base + '/functions/v1/' + (CFG.AI_FUNCTION || 'identify-findme-item') : '';
+  }
+
+  function aiStatus(text, isError) {
+    $('#aiHeadText').textContent = text;
+    $('#aiHeadText').style.color = isError ? 'var(--accent-deep)' : '';
+  }
+
+  async function runAi(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type || 'image/')) {
+      aiStatus('사진 파일만 읽을 수 있어요. JPG · PNG 사진으로 다시 시도해 주세요.', true);
+      return;
+    }
+    var panel = $('#aiPanel');
+    panel.hidden = false;
+    $('#aiBtn').setAttribute('aria-expanded', 'true');
+    $('#aiCandidates').innerHTML = '';
+    $('#aiMock').hidden = true;
+    $('#aiNote').hidden = true;
+    aiStatus('사진을 줄이는 중이에요…');
+
+    var dataUrl = await new Promise(function (resolve) { compressImage(file, AI_MAX_SIDE, resolve); });
+    if (!dataUrl) { aiStatus('사진을 읽지 못했어요. 다른 사진으로 다시 시도해 주세요.', true); return; }
+
+    var endpoint = aiEndpoint();
+    if (!endpoint) { aiStatus('AI 서버 주소가 설정되지 않았어요. 직접 입력해 주세요.', true); return; }
+
+    var sess = await sb.auth.getSession();
+    var token = (sess && sess.data && sess.data.session && sess.data.session.access_token) || '';
+    if (!token) { aiStatus('로그인 세션이 만료됐어요. 다시 로그인해 주세요.', true); return; }
+
+    aiStatus('사진 속 물건과 자리를 읽고 있어요…');
+
+    var res = null;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+          apikey: CFG.SUPABASE_PUBLISHABLE_KEY || ''
+        },
+        body: JSON.stringify({
+          imageBase64: String(dataUrl).split(',')[1] || '',
+          mimeType: 'image/jpeg',
+          rooms: rooms.map(function (r) { return { id: r.id, name: r.name }; }),
+          itemNames: items.slice(0, 120).map(function (it) { return it.name; })
+        })
+      });
+    } catch (e) {
+      aiStatus('AI 서버에 연결하지 못했어요. 직접 입력해 주세요.', true);
+      return;
+    }
+
+    if (res.status === 404 || res.status >= 500) {
+      aiStatus('AI 인식 서버가 아직 연결되지 않았어요. 직접 입력해 주세요.', true);
+      return;
+    }
+    if (res.status === 401 || res.status === 403) {
+      aiStatus('로그인 세션이 만료됐어요. 다시 로그인해 주세요.', true);
+      return;
+    }
+
+    var payload = null;
+    try { payload = await res.json(); } catch (e) { payload = null; }
+    if (!res.ok) {
+      var msg = (payload && (payload.error || payload.message)) || ('AI 인식에 실패했어요 (HTTP ' + res.status + '). 직접 입력해 주세요.');
+      aiStatus(String(msg), true);
+      return;
+    }
+
+    var guesses = (payload && (payload.guesses || payload.candidates)) || [];
+    if (!guesses.length) {
+      aiStatus('사진에서 물건을 찾지 못했어요. 직접 입력해 주세요.', true);
+      return;
+    }
+    aiStatus('사진에서 읽은 후보예요. 맞는 것을 누르면 아래에 채워 드려요.');
+    $('#aiCandidates').innerHTML = guesses.slice(0, 3).map(function (g, i) {
+      var names = (g.names && g.names.length ? g.names : [g.name]).filter(Boolean).join(' · ');
+      var roomTxt = g.room_name || '';
+      return '<button type="button" class="aimrow aicand" data-ai="' + i + '">'
+        + '<span>후보 ' + (i + 1) + '</span>'
+        + '<b>' + esc(names || '이름 없음')
+          + (g.detail ? '<em>' + esc(g.detail) + '</em>' : '')
+          + (roomTxt ? '<em class="airoom">📍 ' + esc(roomTxt) + '</em>' : '')
+        + '</b></button>';
+    }).join('');
+    aiCandidateCache = guesses.slice(0, 3);
+  }
+
+  var aiCandidateCache = [];
+
+  function applyAiCandidate(c) {
+    if (!c) return;
+    var names = (c.names && c.names.length ? c.names : [c.name]).filter(Boolean);
+    if (names.length) {
+      $('#fName').value = names[0];
+      $('#fItems').value = names.slice(1).join(', ');
+      $('#fName').classList.remove('bad');
+      $('#errName').hidden = true;
+    }
+    if (c.detail) { $('#fDetail').value = c.detail; buildQuick(); }
+    if (c.room_id && roomById(c.room_id)) { pickRoom = c.room_id; buildRoomPick(); }
+    else if (c.room_name) {
+      var target = null;
+      rooms.forEach(function (r) { if (norm(r.name) === norm(c.room_name)) target = r; });
+      if (target) { pickRoom = target.id; buildRoomPick(); }
+    }
+    showToast('사진에서 읽은 내용을 채웠어요 · 확인하고 저장해 주세요');
+  }
+
+  /* =============================================================== 가족 시트 */
+  var famWrap = $('#famWrap');
+  var famOpen = false;
+  var editingMe = false, pickColor = false, addingHouse = false;
+
+  function openFam() {
+    editingMe = false; pickColor = false; addingHouse = false;
+    renderFam();
+    openSheetEl(famWrap);
+    famOpen = true;
+  }
+  function closeFam() {
+    if (!famOpen) return;
+    famOpen = false;
+    closeSheetEl(famWrap);
+  }
+
+  function renderFam() {
+    if (!house) return;
+    var countsByUser = {};
+    items.forEach(function (it) {
+      var k = it.created_by_user_id || '';
+      countsByUser[k] = (countsByUser[k] || 0) + 1;
+    });
+    $('#famStats').textContent = '등록된 물건 ' + items.length + '개 · 가족 ' + members.length + '명 · ' + house.name;
+    $('#invCode').textContent = house.invite_code || '-';
+    $('#invMsg').innerHTML = '우리 집 물건 찾기 앱 <b>찾아줘</b> 초대 코드는 <b>' + esc(house.invite_code || '') + '</b> 야. 앱에서 이 코드를 입력하면 같이 써!';
+
+    var sw = '';
+    if (houses.length > 1) {
+      sw = '<p class="seclabel">내가 속한 우리 집 <span class="rmeta">눌러서 바꿔요</span></p><div class="hlist">'
+        + houses.map(function (h) {
+          return '<button type="button" class="hrow' + (h.id === house.id ? ' on' : '') + '" data-house="' + esc(h.id) + '">'
+            + '<span class="hname">' + esc(h.name) + '</span>'
+            + '<span class="hcnt">' + esc(h.invite_code) + '</span></button>';
+        }).join('') + '</div>';
+    }
+    $('#houseSwitch').innerHTML = sw;
+
+    var html = '';
+    members.forEach(function (m) {
+      var c = typeof m.color_index === 'number' ? m.color_index : 0;
+      var mine = user && m.user_id === user.id;
+      var cnt = countsByUser[m.user_id] || 0;
+      if (mine && editingMe) {
+        html += '<div class="mrow edit"><span class="mava mc' + c + '">' + esc(initialOf(m.display_name)) + '</span>'
+          + '<input class="minput" id="mRenInput" maxlength="12" value="' + esc(m.display_name) + '" aria-label="내 이름" />'
+          + '<button type="button" class="mok" data-ren-ok="1">저장</button>'
+          + '<button type="button" class="mcan" data-ren-cancel="1">취소</button></div>';
+        return;
+      }
+      html += '<div class="mrow' + (mine ? ' on' : '') + '">'
+        + '<span class="mava mc' + c + '">' + esc(initialOf(m.display_name)) + '</span>'
+        + '<span class="mname">' + esc(m.display_name) + (mine ? '<i class="mme">나</i>' : '') + '</span>'
+        + '<span class="mcnt">' + cnt + '개 등록</span>'
+        + (mine
+          ? '<button type="button" class="mcol" data-color="1" aria-label="내 색 바꾸기" aria-pressed="' + (pickColor ? 'true' : 'false') + '"><i class="mdot mc' + c + '" aria-hidden="true"></i></button>'
+            + '<button type="button" class="mpenc" data-ren="1" aria-label="내 이름 바꾸기">✎</button>'
+          : '<span class="mdot mc' + c + '" aria-hidden="true" style="margin-left:4px"></span>')
+        + '</div>';
+      if (mine && pickColor) {
+        var sws = '';
+        for (var k = 0; k < MEMBER_COLORS; k++) {
+          sws += '<button type="button" class="sw mc' + k + (k === c ? ' on' : '') + '" data-setcolor="' + k + '" aria-label="색 ' + (k + 1) + '" aria-pressed="' + (k === c ? 'true' : 'false') + '"></button>';
+        }
+        html += '<div class="msw" role="group" aria-label="내 색 고르기">' + sws + '</div>';
+      }
+    });
+    $('#memberList').innerHTML = html;
+
+    if (addingHouse) {
+      $('#addHouseBox').innerHTML = '<p class="seclabel">다른 우리 집</p>'
+        + '<div class="obcard" style="margin-bottom:14px">'
+        + '<div class="field"><label for="famHouseName">새 우리 집 만들기</label><input class="inp" id="famHouseName" maxlength="20" placeholder="예) 본가, 언니네 집" /></div>'
+        + '<button type="button" class="btn" id="famCreateHouse" style="width:100%">이 이름으로 만들기</button>'
+        + '<div class="divider">또는</div>'
+        + '<div class="field"><label for="famCode">초대 코드로 들어가기</label><input class="inp" id="famCode" maxlength="12" placeholder="JIP-1234" autocapitalize="characters" /></div>'
+        + '<button type="button" class="btn" id="famJoinHouse" style="width:100%">이 코드로 들어가기</button>'
+        + '<p class="fnote" style="margin-top:10px;text-align:center"><a href="#" data-addhouse-cancel="1" style="color:var(--ink-sub);text-decoration:underline">닫기</a></p>'
+        + '</div>';
+    } else {
+      $('#addHouseBox').innerHTML = '<button type="button" class="setrow" data-addhouse="1">'
+        + '<span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>'
+        + '<span class="stx"><b>다른 우리 집 만들기 · 들어가기</b><span>본가·언니네 집처럼 집이 여러 개일 때</span></span><span class="sgo">›</span></button>';
+    }
+  }
+
+  async function saveMyName(name) {
+    name = cleanName(name);
+    if (!name) { showToast('이름을 적어 주세요'); return; }
+    if (!me) return;
+    try {
+      var up = await sb.from('house_members').update({ display_name: name }).eq('house_id', house.id).eq('user_id', user.id);
+      dbErr(up);
+      var up2 = await sb.from('findme_items').update({ created_by_name: name }).eq('house_id', house.id).eq('created_by_user_id', user.id);
+      dbErr(up2);
+      await loadHouseData();
+      renderHousePill();
+      renderHouse();
+      render();
+      if (famOpen) renderFam();
+      if (setOpen) renderSettings();
+      showToast('이름을 바꿨어요');
+    } catch (e) { showToast(errText(e)); }
+  }
+
+  async function saveMyColor(ci) {
+    if (!me) return;
+    try {
+      var up = await sb.from('house_members').update({ color_index: ci }).eq('house_id', house.id).eq('user_id', user.id);
+      dbErr(up);
+      var up2 = await sb.from('findme_items').update({ created_by_color: ci }).eq('house_id', house.id).eq('created_by_user_id', user.id);
+      dbErr(up2);
+      pickColor = false;
+      await loadHouseData();
+      renderHousePill();
+      renderHouse();
+      render();
+      if (famOpen) renderFam();
+      showToast('내 색을 바꿨어요');
+    } catch (e) { showToast(errText(e)); }
+  }
+
+  /* ================================================================ 방 편집 */
+  var roomWrap = $('#roomWrap');
+  var roomOpen = false;
+  var pendingDelRoom = '';
+  var roomSaveT = {};
+
+  function openRoomSheet() {
+    pendingDelRoom = '';
+    renderRoomList();
+    openSheetEl(roomWrap);
+    roomOpen = true;
+  }
+  function closeRoomSheet() {
+    if (!roomOpen) return;
+    roomOpen = false;
+    closeSheetEl(roomWrap);
+  }
+  function roomItemCount(id) {
+    return items.filter(function (it) { return it.room_id === id; }).length;
+  }
+
+  function renderRoomList() {
+    var html = '';
+    rooms.forEach(function (r) {
+      var cnt = roomItemCount(r.id);
+      html += '<div class="erow">'
+        + '<span class="eico">' + glyph(r.id) + '</span>'
+        + '<input class="minput" data-room-name="' + esc(r.id) + '" maxlength="10" value="' + esc(r.name) + '" aria-label="방 이름" />'
+        + (rooms.length > 1
+          ? '<button type="button" class="edel" data-room-del="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 방 지우기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7"/><path d="M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/><path d="M10.5 11v6M13.5 11v6"/></svg></button>'
+          : '')
+        + '</div>';
+      if (pendingDelRoom === r.id) {
+        var idx = rooms.findIndex(function (x) { return x.id === r.id; });
+        var nb = rooms[idx === rooms.length - 1 ? idx - 1 : idx + 1] || rooms[0];
+        html += '<div class="econfirm"><p><b>‘' + esc(r.name) + '’</b>에 물건 ' + cnt + '개가 있어요.<br />지우면 <b>‘' + esc(nb ? nb.name : '') + '’</b>에 옮겨 담아요.</p>'
+          + '<div class="row"><button type="button" data-del-cancel="1">취소</button>'
+          + '<button type="button" class="danger" data-del-ok="' + esc(r.id) + '">옮기고 지우기</button></div></div>';
+      }
+    });
+    $('#roomList').innerHTML = html;
+    $('#roomAdd').hidden = rooms.length >= 12;
+  }
+
+  async function renameRoom(id, name) {
+    try {
+      var up = await sb.from('house_rooms').update({ name: name }).eq('id', id);
+      dbErr(up);
+      var r = roomById(id);
+      if (r) r.name = name;
+      renderHouse();
+      render();
+    } catch (e) { showToast(errText(e)); }
+  }
+
+  async function deleteRoom(id, move) {
+    if (rooms.length <= 1) { showToast('방은 최소 하나는 있어야 해요'); return; }
+    var idx = rooms.findIndex(function (x) { return x.id === id; });
+    if (idx < 0) return;
+    var removed = rooms[idx];
+    var nb = rooms[idx === rooms.length - 1 ? idx - 1 : idx + 1];
+    try {
+      var moved = 0;
+      if (move && roomItemCount(id) > 0) {
+        var up = await sb.from('findme_items').update({ room_id: nb.id }).eq('house_id', house.id).eq('room_id', id);
+        dbErr(up);
+        moved = roomItemCount(id);
+      }
+      var del = await sb.from('house_rooms').delete().eq('id', id);
+      dbErr(del);
+      await loadHouseData();
+      if (selected === id) selected = nb.id;
+      pendingDelRoom = '';
+      renderRoomList(); renderHouse(); render();
+      showToast(moved ? ('물건 ' + moved + '개를 ‘' + nb.name + '’에 옮기고 지웠어요') : ('‘' + removed.name + '’ 방을 지웠어요'));
+    } catch (e) { showToast(errText(e)); }
+  }
+
+  async function addRoom() {
+    if (rooms.length >= 12) { showToast('방은 12개까지 만들 수 있어요'); return; }
+    var maxN = 0;
+    rooms.forEach(function (r) { var m = /^방\s*(\d+)$/.exec(r.name); if (m) maxN = Math.max(maxN, parseInt(m[1], 10)); });
+    var nm = '방' + (maxN + 1);
+    var sortOrder = rooms.reduce(function (n, r) { return Math.max(n, r.sort_order || 0); }, 0) + 1;
+    try {
+      var ins = await sb.from('house_rooms').insert({ house_id: house.id, name: nm, sort_order: sortOrder });
+      dbErr(ins);
+      await loadHouseData();
+      renderRoomList(); renderHouse(); render();
+      var inp = $('#roomList [data-room-name]');
+      showToast('방을 더했어요 · 이름을 바꿔 보세요');
+    } catch (e) { showToast(errText(e)); }
+  }
+
+  /* ================================================================== 설정 */
+  var setWrap = $('#setWrap');
+  var setOpen = false;
+
+  function openSettings() {
+    renderSettings();
+    openSheetEl(setWrap);
+    setOpen = true;
+  }
+  function closeSettings() {
+    if (!setOpen) return;
+    setOpen = false;
+    $('#delAcctConfirm').hidden = true;
+    closeSheetEl(setWrap);
+  }
+  function renderSettings() {
+    var name = (me && me.display_name) || suggestName() || '가족';
+    var c = me && typeof me.color_index === 'number' ? me.color_index : 0;
+    $('#setName').textContent = name;
+    $('#setEmail').textContent = (user && user.email) || '';
+    var ava = $('#setAva');
+    ava.className = 'meavatar mc' + c;
+    ava.textContent = initialOf(name);
+    var inp = $('#setNameInput');
+    if (inp && document.activeElement !== inp) inp.value = name;
+    $('#setVersion').textContent = (CFG.APP_VERSION || '1.0.0') + ' · ' + (isNative() ? 'Android' : 'Web');
+  }
+
+  function openLegal(kind) {
+    var rel = kind === 'privacy' ? (CFG.PRIVACY_URL || 'legal/privacy-policy.html') : (CFG.TERMS_URL || 'legal/terms-of-service.html');
+    var hosted = (CFG.SITE_URL || '') + (kind === 'privacy' ? 'privacy-policy.html' : 'terms-of-service.html');
+    var Browser = plugin('Browser');
+    if (isNative() && Browser) {
+      Browser.open({ url: hosted, presentationStyle: 'popover' });
+      return;
+    }
+    window.open(rel, '_blank');
+  }
+
+  /* ================================================================== 눈 */
+  var badge = $('#eyeBadge'), eyeL = $('.eyeL'), eyeR = $('.eyeR');
+  var wanderT = null, blinkT = null, focusing = false, happyT = null, eyesStarted = false;
+
+  function look(px, py) {
+    if (!badge) return;
+    badge.style.setProperty('--px', px + 'px');
+    badge.style.setProperty('--py', py + 'px');
+  }
+  function scheduleWander() {
+    clearTimeout(wanderT);
+    if (focusing) return;
+    wanderT = setTimeout(function () {
+      if (!focusing) {
+        var xs = [-3, -1.5, 0, 1.5, 3], ys = [-1.5, 0, 1.5];
+        look(xs[Math.floor(Math.random() * xs.length)], ys[Math.floor(Math.random() * ys.length)]);
+      }
+      scheduleWander();
+    }, 1900 + Math.random() * 1900);
+  }
+  function scheduleBlink() {
+    clearTimeout(blinkT);
+    blinkT = setTimeout(function () {
+      if (eyeL) {
+        eyeL.classList.add('blink');
+        setTimeout(function () { eyeL.classList.remove('blink'); }, 240);
+      }
+      if (Math.random() < 0.4 && eyeR) {
+        setTimeout(function () { eyeR.classList.add('blink'); setTimeout(function () { eyeR.classList.remove('blink'); }, 240); }, 260);
+      }
+      scheduleBlink();
+    }, 2600 + Math.random() * 3200);
+  }
+  function happy() {
+    if (!badge || !eyeR) return;
+    badge.classList.remove('happy');
+    void badge.offsetWidth;
+    badge.classList.add('happy');
+    eyeR.classList.add('wink');
+    clearTimeout(happyT);
+    happyT = setTimeout(function () { eyeR.classList.remove('wink'); badge.classList.remove('happy'); }, 950);
+  }
+  function startEyes() {
+    if (eyesStarted) return;
+    eyesStarted = true;
+    scheduleWander();
+    scheduleBlink();
+  }
+
+  /* ================================================================== 이벤트 */
+  var bound = false;
+
+  function setQuery(v) {
+    q = norm(v);
+    qRaw = String(v || '').replace(/^\s+|\s+$/g, '');
+    $('#clearQ').hidden = !String(v || '').length;
+    render();
+  }
+
+  async function switchHouse(id) {
+    if (!id || (house && house.id === id)) return;
+    await openHouse(id);
+    renderFam();
+    showToast('‘' + house.name + '’으로 바꿨어요');
+  }
+
+  async function openAddHouse(which) {
+    var name = cleanName($('#famHouseName') ? $('#famHouseName').value : '');
+    var code = cleanName($('#famCode') ? $('#famCode').value : '');
+    var myName = (me && me.display_name) || suggestName() || '가족';
+    try {
+      if (which === 'create') {
+        if (!name) { showToast('우리 집 이름을 적어 주세요'); return; }
+        var res = await sb.rpc('create_house', { p_name: name, p_display_name: myName });
+        if (res.error) throw new Error(translateRpcError(res.error, '우리 집을 만들지 못했어요.'));
+        var row = res.data || {};
+        await loadHouses();
+        addingHouse = false;
+        await openHouse(row.id || houses[houses.length - 1].id);
+        renderFam();
+        showToast('‘' + house.name + '’을 만들었어요');
+      } else {
+        if (!code) { showToast('초대 코드를 적어 주세요'); return; }
+        var jr = await sb.rpc('join_house_by_code', { p_code: code, p_display_name: myName });
+        if (jr.error) throw new Error(translateRpcError(jr.error, '초대 코드로 들어가지 못했어요.'));
+        var jrow = jr.data || {};
+        await loadHouses();
+        addingHouse = false;
+        await openHouse(jrow.id || houses[houses.length - 1].id);
+        renderFam();
+        showToast('가족과 같은 집에 들어왔어요');
+      }
+    } catch (e) {
+      showToast(errText(e));
+    }
+  }
+
+  function bindUi() {
+    if (bound) return;
+    bound = true;
+
+    $('#btnGoogleLogin').addEventListener('click', signInWithGoogle);
+    $('#obSignOut').addEventListener('click', async function (e) {
+      e.preventDefault();
+      await signOut();
+    });
+
+    $('#btnCreateHouse').addEventListener('click', async function () {
+      var myName = cleanName($('#obMyName').value) || suggestName();
+      var name = cleanName($('#obHouseName').value) || '우리 집';
+      var err = $('#obCreateErr');
+      err.hidden = true;
+      if (!myName) { err.textContent = '내 이름을 적어 주세요.'; err.hidden = false; return; }
+      this.disabled = true;
+      try { await createHouse(name, myName); }
+      catch (e) { err.textContent = errText(e); err.hidden = false; }
+      finally { this.disabled = false; }
+    });
+
+    $('#btnJoinHouse').addEventListener('click', async function () {
+      var code = cleanName($('#obCode').value);
+      var myName = cleanName($('#obMyName').value) || suggestName();
+      var err = $('#obJoinErr');
+      err.hidden = true;
+      if (!code) { err.textContent = '초대 코드를 적어 주세요.'; err.hidden = false; return; }
+      if (!myName) { err.textContent = '내 이름을 적어 주세요.'; err.hidden = false; return; }
+      this.disabled = true;
+      try { await joinHouse(code, myName); }
+      catch (e) { err.textContent = errText(e); err.hidden = false; }
+      finally { this.disabled = false; }
+    });
+
+    $('#obCode').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#btnJoinHouse').click(); }
+    });
+    $('#obMyName').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#btnCreateHouse').click(); }
+    });
+
+    var qEl = $('#q');
+    qEl.addEventListener('input', function () {
+      setQuery(qEl.value);
+      if (qEl.value.trim().length && items.some(function (it) { return itemMatches(it, q); })) happy();
+    });
+    qEl.addEventListener('focus', function () { focusing = true; if (badge) badge.classList.add('focus'); look(-2.5, -3.5); });
+    qEl.addEventListener('blur', function () { focusing = false; if (badge) badge.classList.remove('focus'); scheduleWander(); });
+    $('#clearQ').addEventListener('click', function () { qEl.value = ''; setQuery(''); qEl.focus(); });
+
+    $('#houseSvg').addEventListener('click', function (e) {
+      var g = e.target.closest('.room');
+      if (!g) return;
+      if (qEl.value) { qEl.value = ''; q = ''; qRaw = ''; $('#clearQ').hidden = true; }
+      selected = g.getAttribute('data-room');
+      render();
+      var p = $('#roomPanel');
+      if (p && window.scrollY > p.offsetTop - 140) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('#houseSvg').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var g = e.target.closest('.room');
+      if (!g) return;
+      e.preventDefault();
+      selected = g.getAttribute('data-room');
+      render();
+    });
+
+    $('#fab').addEventListener('click', function () { openSheetNew(selected); });
+    $('#housePill').addEventListener('click', openFam);
+    $('#roomEdit').addEventListener('click', openRoomSheet);
+    $('#loadErrRetry').addEventListener('click', async function () {
+      hideLoadError();
+      await openHouse(house ? house.id : (houses[0] || {}).id);
+    });
+
+    /* ---- 폼 ---- */
+    $('#roomPick').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pick]');
+      if (!b) return;
+      pickRoom = b.getAttribute('data-pick');
+      buildRoomPick();
+    });
+    $('#qChips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-qc]');
+      if (!b) return;
+      var c = b.getAttribute('data-qc');
+      var segs = detailSegs($('#fDetail').value);
+      var i = segs.indexOf(c);
+      if (i >= 0) segs.splice(i, 1); else segs.push(c);
+      $('#fDetail').value = segs.join(' · ');
+      buildQuick();
+    });
+    $('#fDetail').addEventListener('input', buildQuick);
+
+    $('#fPhoto').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { showToast('사진 파일만 넣을 수 있어요'); return; }
+      showToast('사진 줄이는 중…');
+      compressImage(f, 1280, function (dataUrl) {
+        if (!dataUrl) { showToast('사진을 읽지 못했어요. 다른 사진으로 해보세요.'); return; }
+        photoLocal = dataUrl;
+        photoRemoved = false;
+        setPhotoPreview();
+        showToast('사진 넣었어요');
+        runAi(f);
+      });
+    });
+    $('#photoDel').addEventListener('click', function () {
+      photoLocal = '';
+      photoPath = '';
+      photoRemoved = true;
+      $('#fPhoto').value = '';
+      setPhotoPreview();
+    });
+
+    $('#aiBtn').addEventListener('click', function () {
+      var p = $('#aiPanel'), open = p.hidden;
+      p.hidden = !open;
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) setTimeout(function () { try { p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }, 80);
+    });
+    $('#aiDemo').addEventListener('click', function () {
+      var filled = 0;
+      if (!$('#fName').value.trim()) { $('#fName').value = AI_SAMPLE.names[0]; $('#fItems').value = AI_SAMPLE.names.slice(1).join(', '); filled++; }
+      if (!$('#fDetail').value.trim()) { $('#fDetail').value = AI_SAMPLE.detail; buildQuick(); filled++; }
+      $('#errName').hidden = true;
+      $('#fName').classList.remove('bad');
+      showToast(filled ? '예시로 채웠어요 · 사진을 넣으면 실제로 읽어 드려요' : '이미 다 채워져 있어요');
+    });
+    $('#aiCandidates').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ai]');
+      if (!b) return;
+      applyAiCandidate(aiCandidateCache[parseInt(b.getAttribute('data-ai'), 10)]);
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      saveItem();
+    });
+    $('#delBtn').addEventListener('click', function () {
+      if (!editGroup) return;
+      $('#confirmDel').hidden = false;
+      $('#sheetFoot').hidden = true;
+      $('#confirmDel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    $('#cancelDel').addEventListener('click', function () {
+      $('#confirmDel').hidden = true;
+      $('#sheetFoot').hidden = false;
+    });
+    $('#yesDel').addEventListener('click', function () {
+      if (editGroup) deleteGroup(editGroup);
+    });
+
+    /* ---- 가족 ---- */
+    $('#memberList').addEventListener('click', function (e) {
+      if (e.target.closest('[data-ren]')) { editingMe = true; pickColor = false; renderFam(); var ri = $('#mRenInput'); if (ri) { ri.focus(); ri.select(); } return; }
+      if (e.target.closest('[data-ren-cancel]')) { editingMe = false; renderFam(); return; }
+      if (e.target.closest('[data-ren-ok]')) { var inp = $('#mRenInput'); var v = inp ? inp.value : ''; editingMe = false; saveMyName(v); return; }
+      if (e.target.closest('[data-color]')) { pickColor = !pickColor; editingMe = false; renderFam(); return; }
+      var sc = e.target.closest('[data-setcolor]');
+      if (sc) { saveMyColor(parseInt(sc.getAttribute('data-setcolor'), 10)); return; }
+    });
+    $('#memberList').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id === 'mRenInput') { e.preventDefault(); var v = e.target.value; editingMe = false; saveMyName(v); }
+    });
+
+    $('#houseSwitch').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-house]');
+      if (b) switchHouse(b.getAttribute('data-house'));
+    });
+
+    $('#copyCode').addEventListener('click', async function () {
+      var code = (house && house.invite_code) || '';
+      var btn = this;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(code);
+        else {
+          var ta = document.createElement('textarea');
+          ta.value = code; document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); document.body.removeChild(ta);
+        }
+        btn.textContent = '복사했어요 ✓';
+        btn.classList.add('copied');
+        setTimeout(function () { btn.textContent = '코드 복사'; btn.classList.remove('copied'); }, 1800);
+      } catch (e) { showToast('코드를 길게 눌러 복사해 주세요'); }
+    });
+
+    $('#shareCode').addEventListener('click', async function () {
+      var code = (house && house.invite_code) || '';
+      var text = '우리 집 물건 찾기 앱 ‘찾아줘’ 초대 코드는 ' + code + ' 야. 앱에서 이 코드를 넣으면 같이 써!';
+      if (navigator.share) {
+        try { await navigator.share({ title: '찾아줘 초대', text: text }); return; } catch (e) {}
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast('초대 문구를 복사했어요 · 카톡에 붙여 넣으세요');
+          return;
+        }
+      } catch (e) {}
+      showToast('아래 문구를 길게 눌러 복사해 주세요');
+    });
+
+    $('#addHouseBox').addEventListener('click', function (e) {
+      if (e.target.closest('[data-addhouse]')) { addingHouse = true; renderFam(); return; }
+      if (e.target.closest('[data-addhouse-cancel]')) { e.preventDefault(); addingHouse = false; renderFam(); return; }
+      if (e.target.closest('#famCreateHouse')) { openAddHouse('create'); return; }
+      if (e.target.closest('#famJoinHouse')) { openAddHouse('join'); return; }
+    });
+
+    $('#openSettingsFromFam').addEventListener('click', function () {
+      openSettings();
+    });
+
+    /* ---- 방 ---- */
+    $('#roomList').addEventListener('input', function (e) {
+      var inp = e.target.closest('[data-room-name]');
+      if (!inp) return;
+      var id = inp.getAttribute('data-room-name');
+      var v = inp.value.replace(/\s+/g, ' ').trim();
+      if (!v) return;
+      var r = roomById(id);
+      if (r) r.name = v;
+      renderHouse();
+      clearTimeout(roomSaveT[id]);
+      roomSaveT[id] = setTimeout(function () { renameRoom(id, v); }, 600);
+    });
+    $('#roomList').addEventListener('blur', function (e) {
+      var inp = e.target.closest('[data-room-name]');
+      if (!inp) return;
+      var r = roomById(inp.getAttribute('data-room-name'));
+      if (r && !inp.value.trim()) inp.value = r.name;
+      if (r && inp.value.trim() && r.name !== inp.value.trim()) renameRoom(r.id, inp.value.trim());
+    }, true);
+    $('#roomList').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.closest('[data-room-name]')) { e.preventDefault(); e.target.blur(); }
+    });
+    $('#roomList').addEventListener('click', function (e) {
+      var del = e.target.closest('[data-room-del]');
+      if (del) {
+        var id = del.getAttribute('data-room-del');
+        if (rooms.length <= 1) { showToast('방은 최소 하나는 있어야 해요'); return; }
+        if (roomItemCount(id) > 0) { pendingDelRoom = id; renderRoomList(); return; }
+        deleteRoom(id, false);
+        return;
+      }
+      if (e.target.closest('[data-del-cancel]')) { pendingDelRoom = ''; renderRoomList(); return; }
+      var ok = e.target.closest('[data-del-ok]');
+      if (ok) { deleteRoom(ok.getAttribute('data-del-ok'), true); return; }
+    });
+    $('#roomAdd').addEventListener('click', addRoom);
+
+    /* ---- 설정 ---- */
+    $('#setNameSave').addEventListener('click', function () { saveMyName($('#setNameInput').value); });
+    $('#setNameInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); saveMyName(this.value); this.blur(); }
+    });
+    $('#btnSignOut').addEventListener('click', async function () {
+      closeSettings();
+      closeFam();
+      await signOut();
+      showToast('로그아웃했어요');
+    });
+    $('#btnDeleteAccount').addEventListener('click', function () {
+      $('#delAcctConfirm').hidden = false;
+      $('#delAcctConfirm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    $('#cancelDelAcct').addEventListener('click', function () { $('#delAcctConfirm').hidden = true; });
+    $('#yesDelAcct').addEventListener('click', async function () {
+      this.disabled = true;
+      this.textContent = '지우는 중…';
+      try {
+        var res = await sb.rpc('delete_my_account');
+        if (res.error) throw new Error(translateRpcError(res.error, '계정을 지우지 못했어요.'));
+        closeAllSheets();
+        await signOut();
+        showToast('계정을 지웠어요. 함께 쓰던 물건 기록은 가족에게 남아 있어요.');
+      } catch (e) {
+        showToast(errText(e));
+      } finally {
+        this.disabled = false;
+        this.textContent = '계정 삭제';
+      }
+    });
+
+    /* ---- 공통 ---- */
+    document.addEventListener('click', function (e) {
+      var op = e.target.closest('[data-open]');
+      if (op) { openDetail(op.getAttribute('data-open'), op.getAttribute('data-item') || ''); return; }
+      var ed = e.target.closest('[data-edit]');
+      if (ed) {
+        var g = groupByKey(ed.getAttribute('data-edit'));
+        if (g) { closeDetail(true); openSheetEdit(g); }
+        return;
+      }
+      var add = e.target.closest('[data-add]');
+      if (add) { openSheetNew(add.getAttribute('data-add')); return; }
+      var addq = e.target.closest('[data-add-q]');
+      if (addq) { openSheetNew(selected, qRaw); return; }
+      if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
+      if (e.target.closest('[data-close]')) { closeSheet(); return; }
+      if (e.target.closest('[data-close-fam]')) { closeFam(); return; }
+      if (e.target.closest('[data-close-room]')) { closeRoomSheet(); return; }
+      if (e.target.closest('[data-close-set]')) { closeSettings(); return; }
+      var legal = e.target.closest('[data-legal]');
+      if (legal) { e.preventDefault(); openLegal(legal.getAttribute('data-legal')); return; }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (setOpen) closeSettings();
+      else if (detailOpen) closeDetail();
+      else if (roomOpen) closeRoomSheet();
+      else if (famOpen) closeFam();
+      else if (sheetOpen) closeSheet();
+    });
+
+    window.addEventListener('online', function () { hideLoadError(); });
+    window.addEventListener('offline', function () { showLoadError('인터넷이 끊겼어요. 연결되면 다시 불러올게요.'); });
+  }
+
+  /* ---------------------------------------------------------------- 시작 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

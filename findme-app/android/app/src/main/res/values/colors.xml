@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 찾아줘 브랜드 컬러 (크림 · 코랄) -->
+    <color name="colorPrimary">#241E1B</color>
+    <color name="colorPrimaryDark">#241E1B</color>
+    <color name="colorAccent">#EE6B4D</color>
+    <color name="findmeCream">#FAF5EC</color>
+    <color name="findmeInk">#241E1B</color>
+</resources>

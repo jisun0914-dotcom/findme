@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+*.log
+
+# 로컬 비밀값
+www/config.local.js
+android/keystore.properties
+*.jks
+
+# 빌드 산출물
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/

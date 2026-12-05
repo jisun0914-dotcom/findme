@@ -1,0 +1,20 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+
+# 서명 키 — 절대 커밋하지 않습니다
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Capacitor 가 다시 만드는 파일
+app/src/main/assets/public/
+app/src/main/assets/capacitor.config.json
+app/src/main/assets/capacitor.plugins.json
+capacitor.settings.gradle
+app/capacitor.build.gradle

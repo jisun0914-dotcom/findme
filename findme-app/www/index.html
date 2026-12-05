@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#FFFBF4" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1A1512" media="(prefers-color-scheme: dark)" />
+<meta name="format-detection" content="telephone=no" />
+<title>찾아줘</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="찾아줘" />
+<link rel="stylesheet" href="styles.css?v=20261205-2" />
+</head>
+<body>
+
+<!-- =====================================================================
+     부팅 — 세션 확인 중
+     ===================================================================== -->
+<div class="boot" id="bootScreen">
+  <div class="inner">
+    <div class="eye-badge" aria-hidden="true">
+      <svg class="eyes" viewBox="0 0 132 78">
+        <g class="eye eyeL"><ellipse class="eyew" cx="40" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="40" cy="41" r="11"/><circle class="glint" cx="36.4" cy="36.8" r="3.6"/></g></g>
+        <g class="eye eyeR"><ellipse class="eyew" cx="92" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="92" cy="41" r="11"/><circle class="glint" cx="88.4" cy="36.8" r="3.6"/></g></g>
+      </svg>
+    </div>
+    <p>우리 집 지도를 펼치는 중…</p>
+  </div>
+</div>
+
+<!-- =====================================================================
+     설정 안내 — Supabase 키가 아직 없을 때 (오류 화면 아님)
+     ===================================================================== -->
+<section class="auth" id="setupScreen" hidden>
+  <div class="auth-inner">
+    <div class="auth-badge" aria-hidden="true">
+      <svg class="eyes" viewBox="0 0 132 78">
+        <g class="eye eyeL"><ellipse class="eyew" cx="40" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="40" cy="41" r="11"/><circle class="glint" cx="36.4" cy="36.8" r="3.6"/></g></g>
+        <g class="eye eyeR"><ellipse class="eyew" cx="92" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="92" cy="41" r="11"/><circle class="glint" cx="88.4" cy="36.8" r="3.6"/></g></g>
+      </svg>
+    </div>
+    <h1 class="auth-title">찾아줘</h1>
+    <p class="auth-lead">아직 Supabase <b>publishable 키</b>가 연결되지 않았어요.<br /><b>www/config.js</b> 한 줄을 채우면 바로 시작할 수 있습니다.</p>
+    <div class="auth-card">
+      <h3>연결 방법</h3>
+      <ol>
+        <li>Supabase SQL Editor 에 <code>supabase/schema.sql</code> 실행</li>
+        <li>Project Settings → API Keys 의 <b>publishable</b> 키 복사</li>
+        <li><code>www/config.js</code> 의 <code>SUPABASE_PUBLISHABLE_KEY</code> 에 붙여 넣기</li>
+        <li>안드로이드 앱이면 <code>npx cap sync android</code></li>
+      </ol>
+    </div>
+    <p class="auth-note">프로젝트 주소는 이미 들어 있어요 · <b id="setupProject">ppiidimdbncxfkdbivzc</b></p>
+  </div>
+</section>
+
+<!-- =====================================================================
+     로그인 — Google 계정 하나
+     ===================================================================== -->
+<section class="auth" id="authScreen" hidden>
+  <div class="auth-inner">
+    <div class="auth-badge" aria-hidden="true">
+      <svg class="eyes" viewBox="0 0 132 78">
+        <g class="eye eyeL"><ellipse class="eyew" cx="40" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="40" cy="41" r="11"/><circle class="glint" cx="36.4" cy="36.8" r="3.6"/></g></g>
+        <g class="eye eyeR"><ellipse class="eyew" cx="92" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="92" cy="41" r="11"/><circle class="glint" cx="88.4" cy="36.8" r="3.6"/></g></g>
+        <g><path class="sp sp1" d="M9 10 l2 4.6 4.6 2 -4.6 2 -2 4.6 -2 -4.6 -4.6 -2 4.6 -2 z"/><path class="sp sp2" d="M123 16 l1.7 4 4 1.7 -4 1.7 -1.7 4 -1.7 -4 -4 -1.7 4 -1.7 z"/><circle class="sp sp3" cx="118" cy="4" r="2.2"/></g>
+      </svg>
+    </div>
+    <h1 class="auth-title">찾아줘</h1>
+    <div class="auth-sub">FIND ME</div>
+    <p class="auth-lead">가족이 함께 찾고, 사진으로 기억하는<br /><b>우리 집 물건 지도</b>.</p>
+
+    <button type="button" class="gbtn" id="btnGoogleLogin">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.5 30.4 0 24 0 14.6 0 6.4 5.4 2.5 13.2l7.9 6.2C12.3 13.5 17.7 9.5 24 9.5z"/>
+        <path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.2-.4-4.6H24v9.1h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.7 6c4.5-4.2 6.6-10.2 6.6-17.4z"/>
+        <path fill="#FBBC05" d="M10.4 28.6a14.6 14.6 0 0 1 0-9.2l-7.9-6.2a24 24 0 0 0 0 21.6l7.9-6.2z"/>
+        <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.8-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.1 2.3-6.3 0-11.7-4-13.6-9.9l-7.9 6.2C6.4 42.6 14.6 48 24 48z"/>
+      </svg>
+      Google 계정으로 시작하기
+    </button>
+    <p class="auth-err" id="authError" hidden></p>
+    <p class="auth-note">처음 한 번만 로그인하면, 가족과 같은 집을 함께 봐요.<br />계속하면 <a href="#" data-legal="terms">이용약관</a>과 <a href="#" data-legal="privacy">개인정보처리방침</a>에 동의하는 것으로 봅니다.</p>
+  </div>
+</section>
+
+<!-- =====================================================================
+     우리 집 시작 — 집 만들기 / 초대 코드로 들어가기
+     ===================================================================== -->
+<section class="auth" id="onboardScreen" hidden>
+  <div class="auth-inner">
+    <div class="auth-badge" aria-hidden="true">
+      <svg class="eyes" viewBox="0 0 132 78">
+        <g class="eye eyeL"><ellipse class="eyew" cx="40" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="40" cy="41" r="11"/><circle class="glint" cx="36.4" cy="36.8" r="3.6"/></g></g>
+        <g class="eye eyeR"><ellipse class="eyew" cx="92" cy="40" rx="24" ry="25"/><g class="pupil"><circle class="pup" cx="92" cy="41" r="11"/><circle class="glint" cx="88.4" cy="36.8" r="3.6"/></g></g>
+      </svg>
+    </div>
+    <h1 class="auth-title" style="font-size:32px">우리 집을 시작해요</h1>
+    <p class="auth-lead" style="margin-bottom:18px">집이 하나면 가족 모두가 <b>같은 지도</b>를 봐요.<br />만들거나, 가족에게 받은 코드로 들어오면 돼요.</p>
+
+    <div class="obcard">
+      <h3>우리 집 만들기</h3>
+      <p class="obs">방 이름은 나중에 바꿀 수 있어요. 기본 방 8개를 만들어 드려요.</p>
+      <div class="field">
+        <label for="obMyName">내 이름 <span class="opt">(가족에게 보일 이름)</span></label>
+        <input class="inp" id="obMyName" maxlength="12" placeholder="예) 엄마, 지선" autocomplete="name" />
+      </div>
+      <div class="field">
+        <label for="obHouseName">우리 집 이름</label>
+        <input class="inp" id="obHouseName" maxlength="20" placeholder="우리 집" />
+      </div>
+      <p class="err" id="obCreateErr" hidden></p>
+      <button type="button" class="btn primary" id="btnCreateHouse" style="width:100%">우리 집 만들기</button>
+    </div>
+
+    <div class="divider">또는</div>
+
+    <div class="obcard">
+      <h3>초대 코드로 들어가기</h3>
+      <p class="obs">가족이 보내 준 <b>JIP-0000</b> 코드를 넣으면 같은 집에 들어가요.</p>
+      <div class="field">
+        <label for="obCode">초대 코드</label>
+        <input class="inp" id="obCode" maxlength="12" placeholder="JIP-1234" autocapitalize="characters" autocomplete="off" />
+      </div>
+      <p class="err" id="obJoinErr" hidden></p>
+      <button type="button" class="btn" id="btnJoinHouse" style="width:100%">이 코드로 들어가기</button>
+    </div>
+
+    <p class="auth-note"><span id="obEmail"></span> · <a href="#" id="obSignOut">다른 계정으로 로그인</a></p>
+  </div>
+</section>
+
+<!-- =====================================================================
+     앱
+     ===================================================================== -->
+<div class="app" id="appShell" hidden>
+
+  <header class="top">
+    <div class="eye-badge" id="eyeBadge" aria-hidden="true">
+      <svg class="eyes" viewBox="0 0 132 78">
+        <g class="eye eyeL">
+          <ellipse class="eyew" cx="40" cy="40" rx="24" ry="25"/>
+          <g class="pupil"><circle class="pup" cx="40" cy="41" r="11"/><circle class="glint" cx="36.4" cy="36.8" r="3.6"/></g>
+        </g>
+        <g class="eye eyeR">
+          <ellipse class="eyew" cx="92" cy="40" rx="24" ry="25"/>
+          <g class="pupil"><circle class="pup" cx="92" cy="41" r="11"/><circle class="glint" cx="88.4" cy="36.8" r="3.6"/></g>
+        </g>
+        <g>
+          <path class="sp sp1" d="M9 10 l2 4.6 4.6 2 -4.6 2 -2 4.6 -2 -4.6 -4.6 -2 4.6 -2 z"/>
+          <path class="sp sp2" d="M123 16 l1.7 4 4 1.7 -4 1.7 -1.7 4 -1.7 -4 -4 -1.7 4 -1.7 z"/>
+          <circle class="sp sp3" cx="118" cy="4" r="2.2"/>
+        </g>
+      </svg>
+      <svg class="lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
+    </div>
+    <div class="brand">
+      <h1>찾아줘</h1>
+      <p>잃어버리면 여기</p>
+    </div>
+    <button class="housepill" id="housePill" aria-label="우리 집 가족 열기">
+      <span class="hp-emoji" aria-hidden="true">🏠</span>
+      <span class="hp-avs" id="hpAvs"></span>
+      <span class="hp-lbl" id="hpName">우리 집</span>
+    </button>
+  </header>
+
+  <div class="searchbar">
+    <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
+    <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="오늘 뭐 잃어버렸어요? (여권, 충전기, 상비약...)" aria-label="물건 찾기" />
+    <button class="clearbtn" id="clearQ" aria-label="검색어 지우기" hidden>✕</button>
+  </div>
+
+  <main>
+    <section class="mapcard" id="mapCard" aria-label="우리 집 지도">
+      <div class="maphead">
+        <div class="left">
+          <h2>우리 집 지도</h2>
+          <span class="livetag" id="liveTag"><i class="dotlive" aria-hidden="true"></i><span id="liveText">가족과 함께</span></span>
+        </div>
+        <button type="button" class="mapedit" id="roomEdit" aria-label="방 편집"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5 18.5 9.5"/></svg>방 편집</button>
+      </div>
+      <svg class="house" id="houseSvg" viewBox="0 0 340 360" role="group" aria-label="우리 집 지도"></svg>
+    </section>
+
+    <section class="panel" id="roomPanel">
+      <div class="panelhead">
+        <h2 id="roomTitle">안방</h2>
+        <span class="meta" id="roomMeta"></span>
+      </div>
+      <div class="itemlist" id="spotList"></div>
+    </section>
+
+    <section class="panel" id="searchPanel" hidden>
+      <div class="panelhead">
+        <h2 id="searchTitle">찾는 중</h2>
+        <span class="meta" id="searchMeta"></span>
+      </div>
+      <div class="itemlist" id="searchList"></div>
+    </section>
+  </main>
+</div>
+
+<button class="fab" id="fab" hidden><span class="plus">＋</span>물건 추가</button>
+
+<div class="loaderr" id="loadErr" hidden>
+  <span><b>가족과 연결이 잠깐 끊겼어요.</b><br /><span id="loadErrMsg"></span></span>
+  <button type="button" id="loadErrRetry">다시</button>
+</div>
+
+<!-- =====================================================================
+     물건 추가 · 수정
+     ===================================================================== -->
+<div class="sheetwrap" id="sheetWrap" hidden>
+  <div class="backdrop" data-close></div>
+  <form class="sheet" id="sheetForm" autocomplete="off" novalidate>
+    <div class="grab"></div>
+    <div class="sheethead">
+      <h2 id="sheetTitle">새 물건 추가</h2>
+      <button type="button" class="xbtn" data-close aria-label="닫기">✕</button>
+    </div>
+
+    <div class="field">
+      <label>사진 등록 <span class="opt">(선택 · 찍으면 이름도 읽어 드려요)</span></label>
+      <div class="photoline">
+        <label class="photoadd" for="fPhoto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7l1.3-2h7l1.3 2h1.7A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>
+          <span class="ph-main">사진 찍기 · 올리기</span>
+          <span class="ph-sub">서랍 열고 찍으면 등록 끝</span>
+        </label>
+        <input id="fPhoto" type="file" accept="image/*" hidden />
+        <div class="photoprev" id="photoPrev" hidden><img id="photoImg" alt="물건 사진 미리보기" /><button type="button" id="photoDel" aria-label="사진 빼기">✕</button></div>
+      </div>
+
+      <div class="aibox">
+        <button type="button" class="aibtn" id="aiBtn" aria-expanded="false" aria-controls="aiPanel">
+          <span class="aiglow" aria-hidden="true"><svg class="spark" viewBox="0 0 24 24"><path d="M12 2.6l1.9 5.2 5.2 1.9-5.2 1.9L12 16.8l-1.9-5.2L4.9 9.7l5.2-1.9z"/><path d="M18.4 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
+          <span class="aitx"><b id="aiBtnTitle">사진으로 AI 자동 채우기</b><span id="aiBtnSub">찍은 사진에서 물건·상세 위치를 읽어 채워요</span></span>
+          <span class="aibadge" id="aiBadge">Gemini</span>
+        </button>
+        <div class="aipanel" id="aiPanel" hidden>
+          <div class="aihead"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l1.9 5.2 5.2 1.9-5.2 1.9L12 16.8l-1.9-5.2L4.9 9.7l5.2-1.9z"/><path d="M18.4 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg> <span id="aiHeadText">사진 한 장이면 이렇게 채워져요</span></div>
+          <div class="aimock" id="aiMock" aria-hidden="true">
+            <div class="aimrow"><span>물건</span><b>보조배터리 · C타입 케이블 · 이어폰 케이스</b></div>
+            <div class="aimrow"><span>상세 위치</span><b>TV장 아래 첫 번째 서랍 · 검은 파우치 안</b></div>
+          </div>
+          <div class="aicands" id="aiCandidates"></div>
+          <p class="ainote" id="aiNote">서랍을 열어 놓고 찍기만 하면, 사진 속 물건 이름과 <b>상세 위치 문장</b>을 만들어 드려요. 사진에서 읽을 수 없는 값은 만들지 않아요.</p>
+          <button type="button" class="btn ghost aidemo" id="aiDemo">예시로 채워 보기</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="fName">무슨 물건인가요?</label>
+      <input class="inp" id="fName" maxlength="40" placeholder="예) 여권, 인감도장, 차키" />
+      <p class="hint">찾을 때 떠오르는 이름이면 충분해요</p>
+      <p class="err" id="errName" hidden>무슨 물건인지 적어 주세요</p>
+    </div>
+
+    <div class="field">
+      <label>어느 방인가요?</label>
+      <div class="roompick" id="roomPick"></div>
+    </div>
+
+    <div class="field">
+      <label for="fDetail">자세한 위치 <span class="opt">(선택)</span></label>
+      <input class="inp" id="fDetail" maxlength="60" placeholder="예) 화장대 위 두 번째 서랍 · 파란 지퍼백 뒤" />
+      <div class="qchips" id="qChips" role="group" aria-label="자주 쓰는 위치 표현"></div>
+      <p class="hint">몇 번째 칸인지까지 적으면 가족도 바로 찾아요</p>
+    </div>
+
+    <div class="field">
+      <label for="fItems">같이 있는 물건 <span class="opt">(선택)</span></label>
+      <input class="inp" id="fItems" placeholder="차키, 우산, 택배 칼" />
+      <p class="hint">쉼표(,)로 구분하면 방 목록에 물건마다 하나씩 보여요</p>
+    </div>
+
+    <div class="confirm" id="confirmDel" hidden>
+      <p id="delText">이 물건을 지울까요?<br />적어 둔 위치와 같이 있는 물건도 함께 사라져요.</p>
+      <div class="row">
+        <button type="button" class="btn ghost" id="cancelDel">취소</button>
+        <button type="button" class="btn danger" id="yesDel">지우기</button>
+      </div>
+    </div>
+
+    <div class="sheetfoot" id="sheetFoot">
+      <button type="button" class="btn del" id="delBtn" hidden>삭제</button>
+      <button type="submit" class="btn primary" id="saveBtn">저장하기</button>
+    </div>
+  </form>
+</div>
+
+<!-- =====================================================================
+     자세한 위치
+     ===================================================================== -->
+<div class="sheetwrap" id="detailWrap" hidden>
+  <div class="backdrop" data-close-detail></div>
+  <div class="sheet dsheet" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+    <div class="grab"></div>
+    <div id="dBody"></div>
+  </div>
+</div>
+
+<!-- =====================================================================
+     우리 집 가족 · 초대
+     ===================================================================== -->
+<div class="sheetwrap" id="famWrap" hidden>
+  <div class="backdrop" data-close-fam></div>
+  <div class="sheet famsheet" role="dialog" aria-modal="true" aria-labelledby="famTitle">
+    <div class="grab"></div>
+    <div class="sheethead">
+      <h2 id="famTitle">우리 집 가족</h2>
+      <button type="button" class="xbtn" data-close-fam aria-label="닫기">✕</button>
+    </div>
+    <p class="famsub" id="famStats"></p>
+
+    <div id="houseSwitch"></div>
+
+    <p class="seclabel">함께 쓰는 가족 <span class="rmeta">등록한 사람이 그 색으로 남아요</span></p>
+    <div class="memberlist" id="memberList"></div>
+
+    <div class="invite">
+      <div class="invlabel">가족 초대 코드</div>
+      <div class="invcode" id="invCode">JIP-0000</div>
+      <div class="invhint">가족이 앱에서 이 코드를 입력하면 <b>같은 집</b>을 함께 봐요. 코드를 아는 사람만 들어올 수 있어요.</div>
+      <div class="invrow">
+        <button type="button" class="btn primary" id="copyCode">코드 복사</button>
+        <button type="button" class="btn ghost" id="shareCode">카톡으로 보내기</button>
+      </div>
+    </div>
+
+    <p class="seclabel">가족에게 이렇게 보내요</p>
+    <div class="bubble" id="invMsg"></div>
+
+    <div id="addHouseBox"></div>
+
+    <button type="button" class="setrow" id="openSettingsFromFam">
+      <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span>
+      <span class="stx"><b>설정 · 계정</b><span>내 이름, 로그아웃, 계정 삭제</span></span>
+      <span class="sgo">›</span>
+    </button>
+    <p class="fnote">가족이 물건을 고치면 <b>몇 초 안에</b> 모두의 지도에 반영돼요.</p>
+  </div>
+</div>
+
+<!-- =====================================================================
+     방 편집
+     ===================================================================== -->
+<div class="sheetwrap" id="roomWrap" hidden>
+  <div class="backdrop" data-close-room></div>
+  <div class="sheet roomsheet" role="dialog" aria-modal="true" aria-labelledby="roomSheetTitle">
+    <div class="grab"></div>
+    <div class="sheethead">
+      <h2 id="roomSheetTitle">방 편집</h2>
+      <button type="button" class="xbtn" data-close-room aria-label="닫기">✕</button>
+    </div>
+    <p class="famsub">우리 집에서 부르는 이름으로 바꿔 보세요. 방을 더하거나 지울 수 있어요.</p>
+    <div class="roomlist" id="roomList"></div>
+    <button type="button" class="madd" id="roomAdd">＋ 방 추가</button>
+    <p class="fnote">방 이름은 가족 모두에게 함께 보여요.</p>
+  </div>
+</div>
+
+<!-- =====================================================================
+     설정 · 계정
+     ===================================================================== -->
+<div class="sheetwrap" id="setWrap" hidden>
+  <div class="backdrop" data-close-set></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="grab"></div>
+    <div class="sheethead">
+      <h2 id="setTitle">설정 · 계정</h2>
+      <button type="button" class="xbtn" data-close-set aria-label="닫기">✕</button>
+    </div>
+
+    <div class="merow">
+      <span class="meavatar mc0" id="setAva">지</span>
+      <div class="mtx"><b id="setName">-</b><span id="setEmail">-</span></div>
+    </div>
+
+    <p class="seclabel">내 이름 <span class="rmeta">가족에게 보이는 이름</span></p>
+    <div class="mrow">
+      <input class="minput" id="setNameInput" maxlength="12" aria-label="내 이름" />
+      <button type="button" class="mok" id="setNameSave">저장</button>
+    </div>
+    <p class="fnote" style="text-align:left;margin:6px 2px 16px">이미 등록한 물건의 ‘등록한 사람’ 이름도 함께 바뀌어요.</p>
+
+    <p class="seclabel">앱 정보</p>
+    <button type="button" class="setrow" data-legal="privacy">
+      <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 7.6-7 9.5-4-1.9-7-5.1-7-9.5V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg></span>
+      <span class="stx"><b>개인정보처리방침</b><span>어떤 정보를 왜 보관하는지</span></span><span class="sgo">›</span>
+    </button>
+    <button type="button" class="setrow" data-legal="terms">
+      <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><path d="M14.5 3.5V8H19"/></svg></span>
+      <span class="stx"><b>이용약관</b><span>서비스 이용 조건</span></span><span class="sgo">›</span>
+    </button>
+    <div class="setrow" style="cursor:default">
+      <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5l3 1.8"/></svg></span>
+      <span class="stx"><b>앱 버전</b><span id="setVersion">1.0.0</span></span>
+    </div>
+
+    <p class="seclabel">계정</p>
+    <button type="button" class="setrow" id="btnSignOut">
+      <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg></span>
+      <span class="stx"><b>로그아웃</b><span>이 기기에서만 나가요 · 기록은 그대로</span></span><span class="sgo">›</span>
+    </button>
+    <button type="button" class="setrow danger" id="btnDeleteAccount">
+      <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7"/><path d="M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/></svg></span>
+      <span class="stx"><b>계정 삭제</b><span>내 계정과 내 참여 기록을 지워요</span></span><span class="sgo">›</span>
+    </button>
+    <div class="confirm" id="delAcctConfirm" hidden>
+      <p>정말 계정을 지울까요?<br /><b>되돌릴 수 없어요.</b> 가족이 함께 쓰는 물건 기록은 남고, 내 이름은 ‘지운 사람’으로 바뀌어요.</p>
+      <div class="row">
+        <button type="button" class="btn ghost" id="cancelDelAcct">취소</button>
+        <button type="button" class="btn danger" id="yesDelAcct">계정 삭제</button>
+      </div>
+    </div>
+    <p class="fnote" style="margin-top:14px">문의 <b>jisun0914@naver.com</b></p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js?v=20261205-2"></script>
+</body>
+</html>
