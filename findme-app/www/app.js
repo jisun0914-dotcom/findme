@@ -2288,8 +2288,8 @@
     renderHouse();
     render();
     happy();
-    showToast('✅ 등록 완료 · ' + rm + ' · ' + name);
     speakText(detail ? rm + ', ' + detail + '에 ' + name + ' 등록했어요!' : rm + '에 ' + name + ' 등록했어요!');
+    showToast('✅ 등록 완료 · ' + rm + ' · ' + name);
 
     /* 실제 DB 행으로 맞추기 (다른 가족 화면과도 곧 같아집니다) */
     try {
