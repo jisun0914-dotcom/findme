@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# 찾아줘 음성 플러그인 — Capacitor 가 @PluginMethod 를 리플렉션으로 찾으므로 이름을 유지합니다
+-keep public class kr.findme.app.FindmeVoicePlugin { *; }
+-keep class kr.findme.app.MainActivity { *; }

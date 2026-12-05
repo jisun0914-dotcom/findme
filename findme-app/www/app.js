@@ -1846,6 +1846,43 @@
        · "여권 거실 서랍으로 옮겼어"           → 위치 바꾸기 */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   var SR_MSG = '이 브라우저에서는 음성 인식을 지원하지 않아요. 크롬에서 열어 주세요.';
+
+  /* ------------------------------- 네이티브 음성 인식 (안드로이드 앱 안에서)
+     앱(웹뷰)에서는 webkitSpeechRecognition 이 마이크를 열지 못합니다.
+     그래서 앱에는 안드로이드 SpeechRecognizer·TextToSpeech 를 감싼 FindmeVoice 플러그인이 들어 있고,
+     웹에서는 지금까지처럼 브라우저 음성 인식을 씁니다. */
+  function voicePlugin() {
+    var p = plugin('FindmeVoice');
+    return (p && typeof p.startListening === 'function') ? p : null;
+  }
+
+  function nativeErrorCode(e) {
+    var c = '';
+    try { c = (e && (e.code || (e.error && e.error.code) || e.message)) || ''; }
+    catch (x) { c = ''; }
+    return String(c || '');
+  }
+
+  /* 앱에서 듣기가 실패했을 때 — 조용히 멈추지 않고 #vAnswer 에 한국어로 알려 줍니다 */
+  function nativeVoiceError(code) {
+    var c = String(code || '');
+    var msg;
+    if (/permission|denied|not-allowed|not_allowed|insufficient/i.test(c)) {
+      msg = '마이크를 쓰려면 권한을 허용해 주셔야 해요. 폰 설정 › 애플리케이션 › 찾아줘 › 권한 에서 마이크를 켜 주세요.';
+    } else if (/network|server/i.test(c)) {
+      msg = '음성 인식 서버에 연결하지 못했어요. 인터넷을 확인해 주세요.';
+    } else if (/busy/i.test(c)) {
+      msg = '음성 인식을 마저 하고 있어요. 잠깐 뒤에 다시 말해 주세요.';
+    } else if (/not_available|unavailable|unimplemented|not_implemented/i.test(c)) {
+      msg = '이 폰에서는 음성 인식을 쓸 수 없어요. 검색창에 이름을 적어 주세요.';
+    } else if (/no_speech|no_match|timeout|speech_timeout|client|audio|stopped/i.test(c)) {
+      msg = '잘 안 들렸어요. 한 번 더 말해 주세요.';
+    } else {
+      msg = '음성 인식을 하지 못했어요. 한 번 더 말해 주세요.';
+    }
+    showAnswer(msg);
+    return msg;
+  }
   var VOICE_ADD_HINT = '“아이방 책상 서랍에 연필깎이 넣었어”';
 
   /* 방 이름 대신 쓸 수 있는 말 (실제 방 이름이 항상 먼저입니다) */
@@ -2069,7 +2106,7 @@
   }
 
   /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
-  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0 };
+  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, native: false };
 
   function voicePanel(mode) {
     if (mode === 'search') return { btn: $('#fabMic'), bar: $('#vSearchBar'), text: $('#vSearchText') };
@@ -2079,7 +2116,7 @@
 
   function voiceUiReset() {
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
-    voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = '';
+    voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = ''; voice.native = false;
     ['search', 'add'].forEach(function (m) {
       var p = voicePanel(m);
       if (p.btn) p.btn.classList.remove('on');
@@ -2094,9 +2131,97 @@
   function voiceStop() {
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
     if (voice.rec) { try { voice.rec.stop(); } catch (e) {} }
+    if (voice.native) {
+      /* 앱: 남은 말을 마저 들어 결과를 내 달라고 알려 주고, 2.5초 안에 결과가 없으면 정리합니다 */
+      var NP = voicePlugin();
+      var nmode = voice.mode;
+      if (NP) { try { NP.stopListening(); } catch (e) {} }
+      setTimeout(function () {
+        if (voice.mode !== nmode) return;
+        var mid = (voice.interim || '').trim();
+        voiceUiReset();
+        if (!mid) { showAnswer('잘 안 들렸어요. 한 번 더 말해 주세요.'); return; }
+        if (nmode === 'search') voiceSearchDone(mid);
+        else if (nmode === 'add') voiceAddDone(mid);
+        else voiceMoveDone(mid);
+      }, 2500);
+    }
+  }
+
+  /* 앱 안에서의 듣기 — 안드로이드 SpeechRecognizer 결과를 바로 voiceSearchDone() 으로 넘깁니다 */
+  function nativeVoiceStart(mode, NP) {
+    if (voice.mode === mode) { voiceStop(); return; }   /* 한 번 더 누르면 그만 */
+    voiceUiReset();
+    voice.mode = mode;
+    voice.native = true;
+
+    var panel = voicePanel(mode);
+    if (panel.btn) panel.btn.classList.add('on');
+    if (panel.bar) panel.bar.hidden = false;
+    if (panel.text) panel.text.textContent = '듣고 있어요…';
+    if (mode === 'search') {
+      var qEl = $('#q');
+      if (qEl) qEl.blur();
+      showAnswer('');
+      if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?” · “아이방 서랍에 연필깎이”';
+    }
+
+    /* 듣는 동안 알아들은 글자를 보여 줍니다 (있으면) */
+    var sub = null;
+    try {
+      if (typeof NP.addListener === 'function') {
+        sub = NP.addListener('partialResult', function (d) {
+          var t = (d && d.text) || '';
+          if (!t || voice.mode !== mode) return;
+          voice.interim = t;
+          if (panel.text) panel.text.textContent = t;
+        });
+      }
+    } catch (e) { sub = null; }
+
+    var finished = false;
+    function settle(text, errCode) {
+      if (finished) return;
+      finished = true;
+      if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
+      if (sub && sub.remove) { try { sub.remove(); } catch (e) {} }
+      sub = null;
+      if (voice.mode !== mode) return;          /* 그만 눌렀거나 이미 정리됨 */
+      voiceUiReset();
+      if (errCode) { nativeVoiceError(errCode); return; }
+      var t = String(text || '').trim();
+      if (!t) { showAnswer('잘 안 들렸어요. 한 번 더 말해 주세요.'); return; }
+      if (panel.btn && panel.btn.blur) panel.btn.blur();
+      if (mode === 'search') voiceSearchDone(t);
+      else if (mode === 'add') voiceAddDone(t);
+      else voiceMoveDone(t);
+    }
+
+    try {
+      NP.startListening().then(function (r) {
+        settle(r && r.text, '');
+      }).catch(function (e) {
+        settle('', nativeErrorCode(e));
+      });
+    } catch (e) {
+      settle('', 'start_failed');
+    }
+
+    /* 안드로이드 음성 인식이 대답 없이 멈추는 경우를 대비한 안전장치 */
+    voice.timer = setTimeout(function () {
+      voice.timer = 0;
+      if (finished) return;
+      try { NP.stopListening(); } catch (e) {}
+      setTimeout(function () {
+        var t = (voice.interim || '').trim();
+        settle(t, t ? '' : 'timeout');
+      }, 1200);
+    }, 11000);
   }
 
   function voiceStart(mode) {
+    var NP = voicePlugin();
+    if (NP) { nativeVoiceStart(mode, NP); return; }      /* 안드로이드 앱 */
     if (!SR) { showToast(SR_MSG); return; }
     if (voice.mode === mode) { voiceStop(); return; }   /* 한 번 더 누르면 그만 */
     if (voice.rec) { try { voice.rec.abort ? voice.rec.abort() : voice.rec.stop(); } catch (e) {} }
@@ -2430,6 +2555,19 @@
   /* --------------------------------------------------------- 목소리로 읽기 */
   function speakText(text) {
     if (!text) return false;
+    /* 앱: 안드로이드 TTS(한국어)로 읽어 줍니다 — 웹뷰 speechSynthesis 는 앱에서 소리가 안 납니다 */
+    var NP = voicePlugin();
+    if (NP && typeof NP.speak === 'function') {
+      try {
+        NP.speak({ text: String(text) }).catch(function () { webSpeak(text); });
+        return true;
+      } catch (e) { /* 아래 웹 읽기로 */ }
+    }
+    return webSpeak(text);
+  }
+
+  function webSpeak(text) {
+    if (!text) return false;
     if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
       showToast('이 브라우저에서는 읽어 주기를 지원하지 않아요.');
       return false;
@@ -2470,7 +2608,8 @@
     isQuestion: isQuestion,
     ro: roParticle,
     speak: speakText,
-    supported: !!SR
+    supported: !!(SR || voicePlugin()),
+    native: !!voicePlugin()
   };
 
   /* ================================================================== 이벤트 */
