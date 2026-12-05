@@ -1276,7 +1276,7 @@
     editGroup = group;
     var first = group.items[0] || {};
     pickRoom = group.room_id;
-    $('#sheetTitle').textContent = '물건 고치기';
+    $('#sheetTitle').textContent = '물건 수정';
     $('#fName').value = first.name || '';
     $('#fDetail').value = group.detail || '';
     $('#fItems').value = group.items.slice(1).map(function (it) { return it.name; }).join(', ');
@@ -1993,14 +1993,39 @@
 
   /* "아이방 책상 서랍에 연필깎이 넣었어" · "여권은 안방 서랍 두 번째 칸에 있어"
      → { name, detail, roomId, roomName }   (두 말 순서 모두) */
+  /* 말끝에 붙는 동작말 — 물건 이름에 섞이지 않게 먼저 걷어냅니다
+     ("현관 앞 바구니에 우산 넣어 줘" → 이름은 "우산") */
+  var VOICE_ACTION_TAIL = ['넣어 주세요', '넣어 주실래요', '넣어 주라', '넣어 놔요', '등록해 주세요', '저장해 주세요',
+    '올려 주세요', '놔 주세요', '둬 주세요', '해 주세요', '넣어 주실래', '올려 주실래',
+    '넣어 줘요', '넣어 놔', '등록해 줘', '저장해 줘', '올려 줘', '놔 줘', '둬 줘', '해 줘', '해 놔',
+    '넣어줘', '넣어놔', '등록해줘', '저장해줘', '올려줘', '놔줘', '둬줘', '해줘', '해놔',
+    '주세요', '주실래요', '주실래', '줘봐', '줘', '넣어', '놔', '둬'];
+
+  function stripActionTail(s) {
+    for (var k = 0; k < 4; k++) {
+      var cut = false;
+      for (var i = 0; i < VOICE_ACTION_TAIL.length; i++) {
+        var t = VOICE_ACTION_TAIL[i];
+        if (s.length > t.length + 1 && s.slice(-t.length) === t) {
+          s = s.slice(0, s.length - t.length).trim();
+          cut = true;
+          break;
+        }
+      }
+      if (!cut) break;
+    }
+    return s;
+  }
+
   function parseVoiceItem(raw, roomList) {
     var out = { name: '', detail: '', roomId: '', roomName: '' };
     var s = String(raw || '').replace(/[?!.,~…"'“”‘’·、]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!s) return out;
     s = s.replace(/^(?:자|좀|저기|음|어|그|이제|일단)\s+/, '');
     s = s.replace(/(?:등록해\s*줘|등록해줘|등록할게|등록|추가해\s*줘|추가해줘|추가할게|추가|기록해\s*줘|기록해줘|저장해\s*줘|저장해줘|알려줄게|말할게|말해줄게)\s*$/, '').trim();
+    s = stripActionTail(s);
     var prev;
-    do { prev = s; s = s.replace(VOICE_VERB, '').trim(); } while (s !== prev);
+    do { prev = s; s = stripActionTail(s.replace(VOICE_VERB, '').trim()); } while (s !== prev);
     if (!s) return out;
 
     var hit = findRoomWord(s, roomList);
