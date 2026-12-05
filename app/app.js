@@ -444,7 +444,7 @@
   function show(sel) {
     hideScreens();
     $('#appShell').hidden = true;
-    $('#fab').hidden = true;
+    $('#qbar').hidden = true;
     $(sel).hidden = false;
   }
   function showAuth() {
@@ -485,7 +485,7 @@
     }
     hideScreens();
     $('#appShell').hidden = false;
-    $('#fab').hidden = false;
+    $('#qbar').hidden = false;
     await openHouse(houses[0].id);
     startEyes();
   }
@@ -600,7 +600,7 @@
     var id = row.id || houses[houses.length - 1].id;
     hideScreens();
     $('#appShell').hidden = false;
-    $('#fab').hidden = false;
+    $('#qbar').hidden = false;
     await openHouse(id);
     startEyes();
     showToast('우리 집을 만들었어요');
@@ -615,7 +615,7 @@
     var id = row.id || houses[houses.length - 1].id;
     hideScreens();
     $('#appShell').hidden = false;
-    $('#fab').hidden = false;
+    $('#qbar').hidden = false;
     await openHouse(id);
     startEyes();
     showToast('가족과 같은 집에 들어왔어요');
@@ -2600,6 +2600,11 @@
     if (vAddStop) vAddStop.addEventListener('click', voiceStop);
 
     var qEl = $('#q');
+    /* 좁은 화면(350px 미만)에서는 안내말을 짧게 — 검색창에서 잘리지 않게 */
+    var Q_PH_FULL = '물건 이름 쓰거나, 말로 찾기·등록', Q_PH_SHORT = '물건 이름·말로 찾기';
+    function fitSearchPlaceholder() { qEl.placeholder = window.innerWidth < 350 ? Q_PH_SHORT : Q_PH_FULL; }
+    fitSearchPlaceholder();
+    window.addEventListener('resize', fitSearchPlaceholder);
     qEl.addEventListener('input', function () {
       showAnswer('');
       setQuery(qEl.value);
@@ -2627,7 +2632,17 @@
       render();
     });
 
-    $('#fab').addEventListener('click', function () { openSheetNew(selected); });
+    var qVoice = $('#qVoice');
+    if (qVoice) qVoice.addEventListener('click', function () { voiceStart('search'); });
+    var qCamera = $('#qCamera');
+    if (qCamera) qCamera.addEventListener('click', function () {
+      /* 한 번의 탭으로: 추가 시트를 열고 곧바로 카메라를 부릅니다 (모바일 크롬은 이 클릭 안에서 열림) */
+      openSheetNew(selected);
+      var cam = $('#fPhotoCam');
+      if (cam) { try { cam.click(); } catch (e) { showToast('카메라를 열지 못했어요. AI 촬영을 눌러 주세요.'); } }
+    });
+    var qAdd = $('#qAdd');
+    if (qAdd) qAdd.addEventListener('click', function () { openSheetNew(selected); });
     $('#housePill').addEventListener('click', openFam);
     $('#roomEdit').addEventListener('click', openRoomSheet);
     $('#loadErrRetry').addEventListener('click', async function () {
