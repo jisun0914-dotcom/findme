@@ -239,7 +239,7 @@ section.panel{margin-top:18px;min-width:0}
 .btn.primary:active{box-shadow:0 1px 0 var(--ink)}
 .btn.ghost{background:var(--card)}
 
-/* ---------- floating action area (＋ 물건 추가 · 🎤 등록·찾기·옮기기) ---------- */
+/* ---------- floating action area (＋ 물건 등록 · 🎤 등록·찾기·옮기기) ---------- */
 .fabs{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:40;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:calc(100vw - 24px)}
 .fabs[hidden]{display:none}
 .fab{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-family:var(--font-d);font-size:clamp(13.5px,4vw,15px);line-height:1;padding:14px 18px;border-radius:999px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 4px 0 var(--ink);white-space:nowrap;transition:transform .14s,box-shadow .14s}

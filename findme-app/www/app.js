@@ -1245,7 +1245,7 @@
   function openSheetNew(roomId, prefill) {
     editGroup = null;
     pickRoom = roomId || selected || (rooms[0] || {}).id || '';
-    $('#sheetTitle').textContent = '새 물건 추가';
+    $('#sheetTitle').textContent = '새 물건 등록';
     $('#fName').value = prefill || '';
     $('#fDetail').value = '';
     $('#fItems').value = '';
