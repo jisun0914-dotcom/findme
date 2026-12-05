@@ -4,7 +4,7 @@
 # 이 파일은 "붙여넣기용" 사본입니다. 아래 2단계로 GitHub 에 옮기면 Actions 에서
 # 클라우드 빌드가 돌아갑니다. (내 PC 에 Android Studio·JDK 가 없어도 됩니다.)
 #
-#   1) https://github.com/jisun0914-dotcom/findme/new/Main?filename=.github/workflows/build-android.yml
+#   1) https://github.com/jisun0914-dotcom/findme/new/main?filename=.github/workflows/build-android.yml
 #      → 새 파일 경로를 그대로 두고 아래 내용 전체를 붙여 넣습니다.
 #      (이미 .github/workflows/build-android.yml 이 있으면 그 파일을 엽니다)
 #   2) Commit changes
@@ -23,7 +23,7 @@
 #                                맥/리눅스 →  base64 -i findme-release.jks | tr -d '\n'
 #                                윈도우   →  certutil -encode findme-release.jks out.txt
 #   ANDROID_KEYSTORE_PASSWORD  : keystore 비밀번호
-#   ANDROID_KEY_ALIAS          : 키 별칭 (예: findme)
+#   ANDROID_KEY_ALIAS          : 키 별칭 (이 앱은 findme-upload)
 #   ANDROID_KEY_PASSWORD       : 키 비밀번호
 # ─────────────────────────────────────────────────────────────────────────────
 name: Build Android APK / AAB
