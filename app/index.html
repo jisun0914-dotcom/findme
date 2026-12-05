@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261205-7" />
+<link rel="stylesheet" href="styles.css?v=20261205-8" />
 </head>
 <body>
 
@@ -418,10 +418,17 @@
   </div>
 </div>
 
+<!-- 사진 크게 보기 -->
+<div class="zoomwrap" id="zoomWrap" hidden>
+  <img id="zoomImg" alt="물건 사진 크게 보기" />
+  <button type="button" class="zoomx" data-close-zoom aria-label="사진 크게 보기 닫기">✕</button>
+  <span class="zoomhint">화면을 누르면 닫혀요</span>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261205-7"></script>
+<script src="app.js?v=20261205-8"></script>
 </body>
 </html>

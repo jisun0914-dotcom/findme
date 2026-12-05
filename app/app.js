@@ -1094,9 +1094,13 @@
     detailState.itemId = it.id;
 
     var title = it.name;
-    var photo = (g.photo_path && photoUrl(g.photo_path))
-      ? '<img src="' + esc(photoUrl(g.photo_path)) + '" alt="' + esc(title) + ' 사진" />'
-      : glyph(g.room_id) + '<span class="dph-note">사진을 넣으면 여기에 크게 보여요</span>';
+    var purl = g.photo_path ? photoUrl(g.photo_path) : '';
+    var photo = purl
+      ? '<button type="button" class="dphoto hasimg" data-zoom="' + esc(purl) + '" aria-label="' + esc(title) + ' 사진 크게 보기">'
+          + '<img src="' + esc(purl) + '" alt="' + esc(title) + ' 사진" />'
+          + '<span class="dzoom" aria-hidden="true">⤢</span>'
+        + '</button>'
+      : '<div class="dphoto noimg">' + glyph(g.room_id) + '<span class="dph-note">사진을 넣으면 여기에 크게 보여요</span></div>';
     var loc = g.detail
       ? '<div class="dloc"><div class="dlochead"><span aria-hidden="true">📍</span> 자세한 위치</div><p class="big">' + markText(g.detail, q ? qRaw : '') + '</p></div>'
       : '<div class="dloc empty"><div class="dlochead"><span aria-hidden="true">📍</span> 자세한 위치</div><p>아직 자세한 위치를 안 적었어요. 수정하기로 몇 번째 칸인지 적어 두면 가족도 바로 찾아요.</p></div>';
@@ -1116,7 +1120,7 @@
         + '<button type="button" class="xbtn" data-close-detail aria-label="닫기">✕</button>'
       + '</div>'
       + '<h3 class="dtitle" id="dTitle">' + markText(title, q ? qRaw : '') + '</h3>'
-      + '<div class="dphoto">' + photo + '</div>'
+      + photo
       + loc
       + siblings
       + '<div class="dsect"><p class="seclabel">등록한 사람</p>'
@@ -1124,6 +1128,26 @@
       + '</div>'
       + '<div class="dfoot"><button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button></div>';
     return true;
+  }
+
+  /* ---- 사진 크게 보기 (라이트박스) ---- */
+  var zoomWrap = $('#zoomWrap'), zoomImg = $('#zoomImg'), zoomOpen = false;
+
+  function openZoom(src, alt) {
+    if (!zoomWrap || !zoomImg || !src) return;
+    zoomImg.src = src;
+    zoomImg.alt = alt || '물건 사진 크게 보기';
+    zoomWrap.hidden = false;
+    zoomOpen = true;
+    document.body.classList.add('lock');
+  }
+
+  function closeZoom() {
+    if (!zoomWrap || !zoomOpen) return;
+    zoomOpen = false;
+    zoomWrap.hidden = true;
+    zoomImg.removeAttribute('src');
+    if (!openCount) document.body.classList.remove('lock');
   }
 
   function closeDetail(instant) {
@@ -2126,6 +2150,9 @@
 
     /* ---- 공통 ---- */
     document.addEventListener('click', function (e) {
+      if (zoomOpen) { closeZoom(); return; }
+      var z = e.target.closest('[data-zoom]');
+      if (z) { openZoom(z.getAttribute('data-zoom'), (z.querySelector('img') || {}).alt || ''); return; }
       var op = e.target.closest('[data-open]');
       if (op) { openDetail(op.getAttribute('data-open'), op.getAttribute('data-item') || ''); return; }
       var ed = e.target.closest('[data-edit]');
@@ -2149,7 +2176,8 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (setOpen) closeSettings();
+      if (zoomOpen) closeZoom();
+      else if (setOpen) closeSettings();
       else if (detailOpen) closeDetail();
       else if (roomOpen) closeRoomSheet();
       else if (famOpen) closeFam();
