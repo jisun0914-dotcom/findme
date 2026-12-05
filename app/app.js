@@ -444,7 +444,7 @@
   function show(sel) {
     hideScreens();
     $('#appShell').hidden = true;
-    $('#qbar').hidden = true;
+    $('#fabBar').hidden = true;
     $(sel).hidden = false;
   }
   function showAuth() {
@@ -485,7 +485,7 @@
     }
     hideScreens();
     $('#appShell').hidden = false;
-    $('#qbar').hidden = false;
+    $('#fabBar').hidden = false;
     await openHouse(houses[0].id);
     startEyes();
   }
@@ -600,7 +600,7 @@
     var id = row.id || houses[houses.length - 1].id;
     hideScreens();
     $('#appShell').hidden = false;
-    $('#qbar').hidden = false;
+    $('#fabBar').hidden = false;
     await openHouse(id);
     startEyes();
     showToast('우리 집을 만들었어요');
@@ -615,7 +615,7 @@
     var id = row.id || houses[houses.length - 1].id;
     hideScreens();
     $('#appShell').hidden = false;
-    $('#qbar').hidden = false;
+    $('#fabBar').hidden = false;
     await openHouse(id);
     startEyes();
     showToast('가족과 같은 집에 들어왔어요');
@@ -1190,7 +1190,6 @@
   var photoPath = '';       // Storage 에 이미 있는 사진
   var photoLocal = '';      // 방금 고른 사진(아직 업로드 전, dataURL)
   var photoRemoved = false;
-  var aiCamMode = false;    // 바닥 '📷 AI 촬영 등록'으로 들어온 시트 — 사진이 준비되면 사진 선택 줄까지 감춥니다
 
   function buildRoomPick() {
     var el = $('#roomPick');
@@ -1218,7 +1217,6 @@
       if (!dataUrl) { showToast('사진을 읽지 못했어요. 다른 사진으로 해보세요.'); return; }
       photoLocal = dataUrl;
       photoRemoved = false;
-      if (input.id === 'fPhotoCam') aiCamMode = true;   /* 카메라로 찍은 사진이면 같은 정리 모드 */
       setPhotoPreview();
       showToast('사진 넣었어요');
       runAi(f);
@@ -1235,15 +1233,6 @@
       img.removeAttribute('src');
       prev.hidden = true;
     }
-    syncPhotoMode();
-  }
-
-  /* AI 촬영으로 들어와 사진이 준비되면 — 사진 선택 줄과 '사진 등록' 라벨은 감춥니다.
-     사진을 빼면(✕) 다시 보여서 사진 없이 갇히지 않습니다. */
-  function syncPhotoMode() {
-    var f = $('#sheetForm');
-    if (!f) return;
-    f.classList.toggle('aicam', !!(aiCamMode && (photoLocal || photoPath)));
   }
 
   function detailSegs(v) { return String(v || '').split('·').map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -1261,9 +1250,8 @@
     aiStatus('사진에서 읽은 후보예요');
   }
 
-  function openSheetNew(roomId, prefill, fromAiCam) {
+  function openSheetNew(roomId, prefill) {
     editGroup = null;
-    aiCamMode = !!fromAiCam;
     pickRoom = roomId || selected || (rooms[0] || {}).id || '';
     $('#sheetTitle').textContent = '새 물건 추가';
     $('#fName').value = prefill || '';
@@ -1286,7 +1274,6 @@
 
   function openSheetEdit(group) {
     editGroup = group;
-    aiCamMode = false;
     var first = group.items[0] || {};
     pickRoom = group.room_id;
     $('#sheetTitle').textContent = '물건 수정';
@@ -1317,7 +1304,6 @@
     editGroup = null;
     photoLocal = '';
     photoPath = '';
-    aiCamMode = false;
   }
 
   async function saveItem() {
@@ -2103,8 +2089,7 @@
   var voiceMoveIds = null;      /* 상세 시트에서 '위치 옮기기'를 누른 물건들 */
 
   function voicePanel(mode) {
-    if (mode === 'find') return { btn: $('#micSearch'), bar: $('#vSearchBar'), text: $('#vSearchText') };
-    if (mode === 'register') return { btn: $('#qVoice'), bar: $('#vSearchBar'), text: $('#vSearchText') };
+    if (mode === 'search') return { btn: $('#fabMic'), bar: $('#vSearchBar'), text: $('#vSearchText') };
     if (mode === 'add') return { btn: $('#voiceAdd'), bar: $('#vAddBar'), text: $('#vAddText') };
     if (mode === 'move') return { btn: $('.vmovebtn'), bar: $('#vMoveBar'), text: $('#vMoveText') };
     return {};
@@ -2113,7 +2098,7 @@
   function voiceUiReset() {
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
     voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = '';
-    ['find', 'register', 'add', 'move'].forEach(function (m) {
+    ['search', 'add', 'move'].forEach(function (m) {
       var p = voicePanel(m);
       if (p.btn) p.btn.classList.remove('on');
       if (p.bar) p.bar.hidden = true;
@@ -2149,13 +2134,11 @@
     if (panel.btn) panel.btn.classList.add('on');
     if (panel.bar) panel.bar.hidden = false;
     if (panel.text) panel.text.textContent = '듣고 있어요…';
-    if (mode === 'find') {
+    if (mode === 'search') {
       var qEl = $('#q');
       if (qEl) qEl.blur();
       showAnswer('');
-      if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?”';
-    } else if (mode === 'register') {
-      if (panel.text) panel.text.textContent = '듣고 있어요… “아이방 서랍에 연필깎이”';
+      if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?” · “아이방 서랍에 연필깎이”';
     } else if (mode === 'move') {
       var ml = $('.vmovebtn .vb-lbl');
       if (ml) ml.textContent = '듣고 있어요…';
@@ -2193,8 +2176,7 @@
       }
       if (!text) { showToast('잘 안 들렸어요. 한 번 더 말해 주세요.'); return; }
       if (panel.btn && panel.btn.blur) panel.btn.blur();
-      if (mode === 'find') voiceFindDone(text);
-      else if (mode === 'register') voiceRegisterDone(text);
+      if (mode === 'search') voiceSearchDone(text);
       else if (mode === 'add') voiceAddDone(text);
       else voiceMoveDone(text, voiceMoveIds);
     };
@@ -2245,7 +2227,44 @@
     speakText(text);
   }
 
-  /* 검색창 마이크: 찾기 전용 — 들은 말에서 찾을 이름만 남겨 검색하고 위치를 읽어 줍니다 */
+  /* 큰 마이크 하나 — 들은 말을 알아서 나눠 처리합니다.
+     "여권 어디 있지?" → 말로 찾기 (+ 목소리 답) · "아이방 서랍에 연필깎이" → 말로 즉시 등록
+     · "여권 거실 서랍으로" → 말로 위치 옮기기 */
+  function voiceSearchDone(text) {
+    var tail = String(text || '').replace(/[?!.,~\s]+$/, '');
+    if (hasMoveIntent(text) || /(?:으로|로)$/.test(tail)) { voiceMoveDone(text, null); return; }
+    if (!isQuestion(text)) {
+      var p = parseVoiceItem(text, rooms);
+      if (p.name && p.name.length >= 2) {
+        var known = items.filter(function (it) { return norm(it.name) === norm(p.name); });
+        if (known.length) {          /* 이미 아는 물건이면 또 등록하지 않고 지금 위치를 답해 줍니다 */
+          var qEl0 = $('#q');
+          if (qEl0) qEl0.value = p.name;
+          setQuery(p.name);
+          var a0 = answerFor(p.name);
+          if (a0) sayAnswer(a0.text);
+          return;
+        }
+        if (p.roomId) {              /* 물건 이름도 방도 다 들었으면 시트 없이 바로 저장 */
+          voiceQuickAdd(p);
+          return;
+        }
+        openSheetNew(selected);
+        voiceAddDone(text);          /* 방만 골라서 저장하기만 누르면 됩니다 */
+        showToast('방만 골라서 저장해 주세요');
+        return;
+      }
+      if (p.roomId || p.detail) {    /* 방은 들었는데 물건 이름을 못 들은 경우 */
+        openSheetNew(p.roomId || selected);
+        voiceAddDone(text);
+        showToast(p.name ? '물건 이름을 한 번 더 말해 주세요' : '물건 이름을 말해 주세요');
+        return;
+      }
+    }
+    voiceFindDone(text);
+  }
+
+  /* 들은 말에서 찾을 이름만 남겨 검색하고 위치를 읽어 줍니다 */
   function voiceFindDone(text) {
     var cleaned = cleanVoiceQuery(text);
     if (!cleaned) { showToast('무슨 물건인지 못 들었어요. 한 번 더 말해 주세요.'); return; }
@@ -2260,42 +2279,6 @@
       showAnswer('');
       showToast('‘' + cleaned + '’은 아직 등록된 물건이 없어요');
     }
-  }
-
-  /* 바닥 '말로 등록' 버튼: 등록 전용 — 물건과 방을 다 들었으면 바로 저장, 모자라면 시트에 채워 둡니다 */
-  function voiceRegisterDone(text) {
-    /* "여권 거실 서랍으로" 처럼 '으로/로'로 끝나면 위치를 옮긴 말로 봅니다 */
-    var tail = String(text || '').replace(/[?!.,~\s]+$/, '');
-    if (hasMoveIntent(text) || /(?:으로|로)$/.test(tail)) { voiceMoveDone(text, null); return; }
-    if (isQuestion(text)) { showToast('등록할 물건을 “아이방 서랍에 연필깎이”처럼 말해 주세요'); return; }
-
-    var p = parseVoiceItem(text, rooms);
-    if (p.name && p.name.length >= 2) {
-      var known = items.filter(function (it) { return norm(it.name) === norm(p.name); });
-      if (known.length) {          /* 이미 아는 물건이면 또 등록하지 않고 지금 위치를 답해 줍니다 */
-        var qEl0 = $('#q');
-        if (qEl0) qEl0.value = p.name;
-        setQuery(p.name);
-        var a0 = answerFor(p.name);
-        if (a0) sayAnswer(a0.text);
-        return;
-      }
-      if (p.roomId) {              /* 물건 이름도 방도 다 들었으면 시트 없이 바로 저장 */
-        voiceQuickAdd(p);
-        return;
-      }
-      openSheetNew(selected);
-      voiceAddDone(text);          /* 방만 골라서 저장하기만 누르면 됩니다 */
-      showToast('방만 골라서 저장해 주세요');
-      return;
-    }
-    if (p.roomId || p.detail) {    /* 방은 들었는데 물건 이름을 못 들은 경우 */
-      openSheetNew(p.roomId || selected);
-      voiceAddDone(text);
-      showToast(p.name ? '물건 이름을 한 번 더 말해 주세요' : '물건 이름을 말해 주세요');
-      return;
-    }
-    showToast('등록할 물건을 “아이방 서랍에 연필깎이”처럼 말해 주세요');
   }
 
   /* 메인 마이크에서 들은 등록 문장을 확인 시트 없이 바로 저장합니다.
@@ -2611,20 +2594,14 @@
       if (e.key === 'Enter') { e.preventDefault(); $('#btnCreateHouse').click(); }
     });
 
-    var micBtn = $('#micSearch');
-    if (micBtn) micBtn.addEventListener('click', function () { voiceStart('find'); });
+    var micBtn = $('#fabMic');
+    if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
     var vStopBtn = $('#vSearchStop');
     if (vStopBtn) vStopBtn.addEventListener('click', voiceStop);
     var vAddStop = $('#vAddStop');
     if (vAddStop) vAddStop.addEventListener('click', voiceStop);
 
     var qEl = $('#q');
-    /* 좁은 화면에서는 안내말을 짧게 — 검색창에서 잘리지 않게 */
-    var Q_PH_FULL = '물건 이름 쓰거나, 말로 찾기', Q_PH_SHORT = '물건 이름·말로 찾기';
-    /* 340px 아래 아주 좁은 화면에서는 안내말이 잘리지 않게 짧은 쪽을 씁니다 */
-    function fitSearchPlaceholder() { qEl.placeholder = window.innerWidth < 340 ? Q_PH_SHORT : Q_PH_FULL; }
-    fitSearchPlaceholder();
-    window.addEventListener('resize', fitSearchPlaceholder);
     qEl.addEventListener('input', function () {
       showAnswer('');
       setQuery(qEl.value);
@@ -2652,17 +2629,8 @@
       render();
     });
 
-    var qVoice = $('#qVoice');
-    if (qVoice) qVoice.addEventListener('click', function () { voiceStart('register'); });
-    var qCamera = $('#qCamera');
-    if (qCamera) qCamera.addEventListener('click', function () {
-      /* 한 번의 탭으로: 추가 시트를 열고 곧바로 카메라를 부릅니다 (모바일 크롬은 이 클릭 안에서 열림) */
-      openSheetNew(selected, '', true);
-      var cam = $('#fPhotoCam');
-      if (cam) { try { cam.click(); } catch (e) { showToast('카메라를 열지 못했어요. 한 번 더 눌러 보세요.'); } }
-    });
-    var qAdd = $('#qAdd');
-    if (qAdd) qAdd.addEventListener('click', function () { openSheetNew(selected); });
+    var fab = $('#fab');
+    if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
     $('#housePill').addEventListener('click', openFam);
     $('#roomEdit').addEventListener('click', openRoomSheet);
     $('#loadErrRetry').addEventListener('click', async function () {
@@ -2699,7 +2667,6 @@
       photoLocal = '';
       photoPath = '';
       photoRemoved = true;
-      aiCamMode = false;      /* 사진을 빼면 사진 선택 버튼을 다시 보여 줍니다 */
       clearPhotoInputs();
       setPhotoPreview();
     });
