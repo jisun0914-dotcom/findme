@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261205-20" />
+<link rel="stylesheet" href="styles.css?v=20261205-21" />
 </head>
 <body>
 
@@ -168,10 +168,12 @@
     </button>
   </header>
 
-  <div class="searchbar">
-    <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
-    <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="오늘 뭐 잃어버렸어요?" aria-label="물건 찾기" />
-    <button class="clearbtn" id="clearQ" aria-label="검색어 지우기" hidden>✕</button>
+  <div class="searchrow">
+    <div class="searchbar">
+      <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
+      <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="물건 이름 검색…" aria-label="물건 찾기" />
+      <button class="clearbtn" id="clearQ" aria-label="검색어 지우기" hidden>✕</button>
+    </div>
     <button type="button" class="fabmic" id="fabMic" aria-label="말로 물건 등록·찾기·옮기기" title="말로 등록·찾기·옮기기">
       <span class="fm-ico" aria-hidden="true">🎤</span>
       <span class="fm-lbl">등록·찾기·옮기기</span>
@@ -437,6 +439,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261205-20"></script>
+<script src="app.js?v=20261205-21"></script>
 </body>
 </html>

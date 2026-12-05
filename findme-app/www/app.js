@@ -2565,11 +2565,11 @@
 
     var micBtn = $('#fabMic');
     if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
-    /* 좁은 화면에서는 pill 옆에 자리가 없어 안내 문구를 짧게 (360px: 오늘 뭐 잃어버렸어요? · 320px: 물건 이름 검색…) */
+    /* 검색창이 마이크 pill 옆에서 좁아지면 안내 문구를 짧게 (370px 미만: 물건 이름 검색… · 이상: 오늘 뭐 잃어버렸어요?) */
     function syncSearchPlaceholder() {
       var el = $('#q');
       if (!el) return;
-      el.placeholder = window.innerWidth <= 340 ? '물건 이름 검색…' : '오늘 뭐 잃어버렸어요?';
+      el.placeholder = window.innerWidth >= 370 ? '오늘 뭐 잃어버렸어요?' : '물건 이름 검색…';
     }
     syncSearchPlaceholder();
     window.addEventListener('resize', syncSearchPlaceholder);
