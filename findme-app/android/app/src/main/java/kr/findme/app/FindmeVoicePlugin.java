@@ -32,7 +32,8 @@ import java.util.Locale;
  * 그대로 감싼 Capacitor 플러그인을 직접 만들어 씁니다 (서드파티 플러그인 없이).
  *
  *   startListening()  → { text }  (듣는 동안 partialResult / listening / endOfSpeech 이벤트)
- *   stopListening()   → 듣기 멈춤 (결과는 startListening 쪽으로 옴)
+ *   stopListening()   → 듣기 멈춤 (남은 말을 마저 들어 결과는 startListening 쪽으로 옴)
+ *   cancelListening() → 듣기 즉시 취소 ('그만' 버튼)
  *   speak({ text })   → 한국어로 읽어 줌
  *
  * 마이크 권한은 Capacitor 권한 API(별칭 microphone = RECORD_AUDIO)로 요청합니다.
@@ -153,6 +154,35 @@ public class FindmeVoicePlugin extends Plugin {
             });
         }
         call.resolve();
+    }
+
+    /** '그만' — 듣기를 즉시 취소합니다 (인식기가 멈춰 있어도 예외 없이 정리). */
+    @PluginMethod
+    public void cancelListening(PluginCall call) {
+        final Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    cancelInternal();
+                }
+            });
+        } else {
+            cancelInternal();
+        }
+        call.resolve();
+    }
+
+    private void cancelInternal() {
+        PluginCall pending = listenCall;
+        listenCall = null;
+        listening = false;
+        stopRecognizer();
+        if (pending != null) {
+            try {
+                pending.reject("듣기를 그만두었어요.", "cancelled");
+            } catch (Exception ignored) {}
+        }
     }
 
     private Intent recognizerIntent(Context context) {
@@ -324,10 +354,6 @@ public class FindmeVoicePlugin extends Plugin {
     }
 
     private void speakOnMain(PluginCall call, String text) {
-        if (ttsFailed && !ttsReady) {
-            call.reject("읽어 주지 못했어요.", "tts_failed");
-            return;
-        }
         if (tts == null) {
             ttsReady = false;
             ttsFailed = false;
@@ -397,6 +423,12 @@ public class FindmeVoicePlugin extends Plugin {
             } catch (Exception ignored) {}
         } else {
             ttsFailed = true;
+            if (tts != null) {
+                try {
+                    tts.shutdown();
+                } catch (Exception ignored) {}
+                tts = null;      /* 다음에 읽을 때 다시 준비해 봅니다 */
+            }
         }
         String text = pendingText;
         PluginCall call = pendingSpeakCall;

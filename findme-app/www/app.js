@@ -2106,7 +2106,7 @@
   }
 
   /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
-  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, native: false };
+  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, native: false, sub: null };
 
   function voicePanel(mode) {
     if (mode === 'search') return { btn: $('#fabMic'), bar: $('#vSearchBar'), text: $('#vSearchText') };
@@ -2116,6 +2116,8 @@
 
   function voiceUiReset() {
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
+    if (voice.sub && voice.sub.remove) { try { voice.sub.remove(); } catch (e) {} }
+    voice.sub = null;
     voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = ''; voice.native = false;
     ['search', 'add'].forEach(function (m) {
       var p = voicePanel(m);
@@ -2128,24 +2130,27 @@
     if (as) as.textContent = VOICE_ADD_HINT;
   }
 
+  /* '그만' — 어떤 경우에도 듣기 UI 를 바로 닫습니다.
+     음성 인식이 멈춰 있거나 네이티브 호출이 실패해도 바가 남아 있으면 안 됩니다. */
   function voiceStop() {
+    var wasMode = voice.mode;
+    var wasNative = voice.native;
+    var mid = (voice.interim || voice.final || '').trim();
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
     if (voice.rec) { try { voice.rec.stop(); } catch (e) {} }
-    if (voice.native) {
-      /* 앱: 남은 말을 마저 들어 결과를 내 달라고 알려 주고, 2.5초 안에 결과가 없으면 정리합니다 */
+    if (wasNative) {
       var NP = voicePlugin();
-      var nmode = voice.mode;
-      if (NP) { try { NP.stopListening(); } catch (e) {} }
-      setTimeout(function () {
-        if (voice.mode !== nmode) return;
-        var mid = (voice.interim || '').trim();
-        voiceUiReset();
-        if (!mid) { showAnswer('잘 안 들렸어요. 한 번 더 말해 주세요.'); return; }
-        if (nmode === 'search') voiceSearchDone(mid);
-        else if (nmode === 'add') voiceAddDone(mid);
-        else voiceMoveDone(mid);
-      }, 2500);
+      if (NP) {
+        /* 진행 중인 인식은 취소하고, 없으면 그만 듣기 */
+        try {
+          if (typeof NP.cancelListening === 'function') NP.cancelListening();
+          else if (typeof NP.stopListening === 'function') NP.stopListening();
+        } catch (e) { /* 실패해도 UI 는 닫는다 */ }
+      }
     }
+    voiceUiReset();                       /* 무조건 바로 닫기 (모드·바·버튼·타이머) */
+    /* 찾기 모드에서 한 글자라도 들은 게 있으면 그대로 찾아 줍니다 (등록·옮기기는 부분 문장으로 실행하지 않음) */
+    if (wasMode === 'search' && mid.length >= 2) voiceSearchDone(mid);
   }
 
   /* 앱 안에서의 듣기 — 안드로이드 SpeechRecognizer 결과를 바로 voiceSearchDone() 으로 넘깁니다 */
@@ -2178,6 +2183,7 @@
         });
       }
     } catch (e) { sub = null; }
+    voice.sub = sub;
 
     var finished = false;
     function settle(text, errCode) {
@@ -2186,6 +2192,7 @@
       if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
       if (sub && sub.remove) { try { sub.remove(); } catch (e) {} }
       sub = null;
+      voice.sub = null;
       if (voice.mode !== mode) return;          /* 그만 눌렀거나 이미 정리됨 */
       voiceUiReset();
       if (errCode) { nativeVoiceError(errCode); return; }
