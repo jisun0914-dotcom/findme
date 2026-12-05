@@ -1158,6 +1158,30 @@
     }).join('');
   }
 
+  function clearPhotoInputs() {
+    var g = $('#fPhoto'), c = $('#fPhotoCam');
+    if (g) g.value = '';
+    if (c) c.value = '';
+  }
+
+  /* 사진 선택(앨범) · AI 촬영(카메라) — 두 버튼 모두 같은 업로드 · AI 인식 흐름 */
+  function handlePhotoPick(input) {
+    var f = input.files && input.files[0];
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { showToast('사진 파일만 넣을 수 있어요'); return; }
+    var other = document.getElementById(input.id === 'fPhotoCam' ? 'fPhoto' : 'fPhotoCam');
+    if (other) { try { other.value = ''; } catch (e) {} }
+    showToast('사진 줄이는 중…');
+    compressImage(f, 1280, function (dataUrl) {
+      if (!dataUrl) { showToast('사진을 읽지 못했어요. 다른 사진으로 해보세요.'); return; }
+      photoLocal = dataUrl;
+      photoRemoved = false;
+      setPhotoPreview();
+      showToast('사진 넣었어요');
+      runAi(f);
+    });
+  }
+
   function setPhotoPreview() {
     var prev = $('#photoPrev'), img = $('#photoImg');
     var src = photoLocal || (photoPath ? photoUrl(photoPath) : '');
@@ -1198,7 +1222,7 @@
     $('#fName').classList.remove('bad');
     $('#errName').hidden = true;
     photoPath = ''; photoLocal = ''; photoRemoved = false;
-    $('#fPhoto').value = '';
+    clearPhotoInputs();
     setPhotoPreview();
     $('#delBtn').hidden = true;
     $('#confirmDel').hidden = true;
@@ -1224,7 +1248,7 @@
     $('#errName').hidden = true;
     photoPath = group.photo_path || '';
     photoLocal = ''; photoRemoved = false;
-    $('#fPhoto').value = '';
+    clearPhotoInputs();
     setPhotoPreview();
     $('#delBtn').hidden = false;
     $('#confirmDel').hidden = true;
@@ -1943,25 +1967,17 @@
     });
     $('#fDetail').addEventListener('input', buildQuick);
 
-    $('#fPhoto').addEventListener('change', function () {
-      var f = this.files && this.files[0];
-      if (!f) return;
-      if (!/^image\//.test(f.type)) { showToast('사진 파일만 넣을 수 있어요'); return; }
-      showToast('사진 줄이는 중…');
-      compressImage(f, 1280, function (dataUrl) {
-        if (!dataUrl) { showToast('사진을 읽지 못했어요. 다른 사진으로 해보세요.'); return; }
-        photoLocal = dataUrl;
-        photoRemoved = false;
-        setPhotoPreview();
-        showToast('사진 넣었어요');
-        runAi(f);
-      });
+    ['fPhoto', 'fPhotoCam'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function () { handlePhotoPick(el); });
+      var lab = document.querySelector('label[for="' + id + '"]');
+      if (lab && el) lab.addEventListener('click', function (e) { if (e.target.closest('a')) return; e.preventDefault(); el.click(); });
     });
     $('#photoDel').addEventListener('click', function () {
       photoLocal = '';
       photoPath = '';
       photoRemoved = true;
-      $('#fPhoto').value = '';
+      clearPhotoInputs();
       setPhotoPreview();
     });
 
