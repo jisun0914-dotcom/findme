@@ -60,3 +60,6 @@ jisun0914@naver.com
 - 계정 삭제: https://jisun0914-dotcom.github.io/findme/account-deletion.html
 
 > 앱은 Supabase **publishable 키**만 씁니다. `service_role`(비밀) 키는 저장소에 넣지 않습니다.
+
+> GitHub Pages 주소는 **대소문자를 구분**합니다. 저장소 이름을 소문자 `findme` 로 두면 위 주소가 그대로 열리고,
+> 이름이 `Findme` 이면 주소도 `/Findme/` 처럼 대문자를 맞춰 써야 합니다.
