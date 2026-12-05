@@ -281,11 +281,21 @@
     return c < 0 ? 0 : c;
   }
 
-  /* 같은 자리(방 + 상세 위치 + 사진)에 든 물건을 한 장의 카드로 묶습니다. */
+  /* 같은 자리(방 + 상세 위치 + 사진)의 키 — 자세한 위치 시트를 여는 데 씁니다. */
+  function keyOf(it) {
+    return [it.room_id, norm(it.detail || ''), it.photo_path || ''].join('|');
+  }
+  function roomIndex(id) {
+    for (var i = 0; i < rooms.length; i++) if (rooms[i].id === id) return i;
+    return 999;
+  }
+  function byCreated(a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); }
+
+  /* 같은 자리에 든 물건을 묶습니다(자세한 위치 시트용). */
   function groupItems(list) {
     var map = {}, out = [];
     (list || []).forEach(function (it) {
-      var key = [it.room_id, norm(it.detail || ''), it.photo_path || ''].join('|');
+      var key = keyOf(it);
       if (!map[key]) {
         map[key] = {
           key: key,
@@ -325,9 +335,6 @@
     if (!query) return true;
     var hay = [it.name, roomName(it.room_id), it.detail].map(norm).join('|');
     return hay.indexOf(query) >= 0;
-  }
-  function groupMatches(g, query) {
-    return g.items.some(function (it) { return itemMatches(it, query); });
   }
 
   /* ------------------------------------------------------------- 사진 업로드 */
@@ -949,64 +956,53 @@
     });
   }
 
-  /* 물건 하나 = 칩 하나. 칩을 누르면 그 자리의 사진·방·등록자·자세한 위치가 열린다. */
-  function itemChip(g, it, hit) {
-    return '<button type="button" class="ichip' + (hit ? ' hit' : '') + '" data-open="' + esc(g.key) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 자세한 위치 보기">'
+  /* 물건 하나 = 칩 하나. 칩 색은 등록한 사람 색. 누르면 그 물건의 자세한 위치가 열린다. */
+  function itemChip(it, hit) {
+    return '<button type="button" class="ichip ' + mcOfColor(byColorOf(it)) + (hit ? ' hit' : '') + '" data-open="' + esc(keyOf(it)) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 자세한 위치 보기">'
       + markText(it.name, q ? qRaw : '') + '</button>';
   }
 
-  /* 한 자리(수납 장소)에 같이 든 물건들을 칩으로 모아 한 장의 카드로. */
-  function groupCard(g, showRoom, hits) {
-    var first = g.items[0] || {};
-    var color = byColorOf(first);
-    var thumb;
-    if (g.photo_path && photoUrl(g.photo_path)) {
-      thumb = '<img class="gphoto" src="' + esc(photoUrl(g.photo_path)) + '" alt="" loading="lazy" />';
-    } else {
-      thumb = '<span class="gph" aria-hidden="true">' + glyph(g.room_id) + '</span>';
-    }
-    var head = '<div class="ghead">' + thumb
-      + (showRoom ? '<span class="rbadge">' + esc(roomName(g.room_id)) + '</span>' : '')
-      + '</div>';
-    return '<article class="gcard ' + mcOfColor(color) + '">'
-      + head
-      + '<div class="gchips">' + g.items.map(function (it) { return itemChip(g, it, hits && hits[it.id]); }).join('') + '</div>'
+  /* 방 하나 = 카드 하나. 그 방의 물건을 등록자 색 칩으로 한 칸에 모아 보여 줍니다. */
+  function roomCard(roomId, list, hits, showRoom) {
+    return '<article class="gcard">'
+      + (showRoom ? '<div class="ghead"><span class="rbadge">' + esc(roomName(roomId)) + '</span></div>' : '')
+      + '<div class="gchips">' + list.map(function (it) { return itemChip(it, hits && hits[it.id]); }).join('') + '</div>'
       + '</article>';
   }
 
   function renderRoom() {
     var r = roomById(selected) || { name: '우리 집' };
-    var groups = groupItems(itemsInRoom(selected));
-    var count = groups.reduce(function (n, g) { return n + g.items.length; }, 0);
+    var list = itemsInRoom(selected).slice().sort(byCreated);
+    var count = list.length;
     $('#roomTitle').textContent = r.name;
     $('#roomMeta').textContent = count ? '물건 ' + count + '개 · 눌러서 위치 보기' : '';
     var el = $('#spotList');
-    if (!groups.length) {
+    if (!list.length) {
       el.innerHTML = '<div class="empty"><div class="big">' + esc(r.name) + '엔 아직 등록된 물건이 없어요</div>'
         + '<p>어디에 뭐를 두는지 한 번만 알려 주면,<br />다음부터는 여기서 바로 찾아요.</p>'
         + '<button type="button" class="btn" data-add="' + esc(selected) + '">＋ ' + esc(r.name) + '에 물건 추가</button></div>';
       return;
     }
-    el.innerHTML = groups.map(function (g) { return groupCard(g, false, null); }).join('');
+    el.innerHTML = roomCard(selected, list, null, false);
     $$('.gcard', el).forEach(function (node, i) { node.style.animationDelay = (i * 45) + 'ms'; });
   }
 
   function renderSearch() {
-    var groups = [], hitsTotal = 0, total = 0;
-    allGroups().forEach(function (g) {
-      if (!groupMatches(g, q)) return;
-      var hits = {}, hc = 0;
-      g.items.forEach(function (it) {
-        if (norm(it.name).indexOf(q) >= 0) { hits[it.id] = 1; hc++; }
-      });
-      hitsTotal += hc; total += g.items.length;
-      groups.push({ g: g, hits: hits, hc: hc });
+    /* 방마다 카드 하나: 그 방에서 걸린 물건을 칩으로 모읍니다. */
+    var byRoom = {}, roomIds = [], hits = {}, hitsTotal = 0, total = 0;
+    items.forEach(function (it) {
+      if (q && !itemMatches(it, q)) return;
+      if (!byRoom[it.room_id]) { byRoom[it.room_id] = []; roomIds.push(it.room_id); }
+      byRoom[it.room_id].push(it);
+      total++;
+      if (q && norm(it.name).indexOf(q) >= 0) { hits[it.id] = 1; hitsTotal++; }
     });
-    groups.sort(function (a, b) { return (b.hc - a.hc) || String(a.g.t || '').localeCompare(String(b.g.t || '')); });
+    roomIds.sort(function (a, b) { return roomIndex(a) - roomIndex(b); });
+    roomIds.forEach(function (id) { byRoom[id].sort(byCreated); });
     $('#searchTitle').textContent = '‘' + qRaw + '’';
-    $('#searchMeta').textContent = groups.length ? (hitsTotal ? '이름 일치 ' + hitsTotal + '개 · ' : '') + '물건 ' + total + '개' : '못 찾았어요';
+    $('#searchMeta').textContent = roomIds.length ? (hitsTotal ? '이름 일치 ' + hitsTotal + '개 · ' : '') + '물건 ' + total + '개' : '못 찾았어요';
     var el = $('#searchList');
-    if (!groups.length) {
+    if (!roomIds.length) {
       el.innerHTML = '<div class="empty">'
         + '<svg viewBox="0 0 120 74" style="width:104px;height:64px;margin:0 auto 6px;display:block" aria-hidden="true">'
           + '<ellipse cx="45" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
@@ -1021,7 +1017,7 @@
         + '</div>';
       return;
     }
-    el.innerHTML = groups.map(function (x) { return groupCard(x.g, true, x.hits); }).join('');
+    el.innerHTML = roomIds.map(function (id) { return roomCard(id, byRoom[id], hits, true); }).join('');
     $$('.gcard', el).forEach(function (node, i) { node.style.animationDelay = (i * 45) + 'ms'; });
   }
 
