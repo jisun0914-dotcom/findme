@@ -997,7 +997,13 @@
       total++;
       if (q && norm(it.name).indexOf(q) >= 0) { hits[it.id] = 1; hitsTotal++; }
     });
-    roomIds.sort(function (a, b) { return roomIndex(a) - roomIndex(b); });
+    /* 이름이 걸린 물건이 많은 방을 먼저, 그다음 집 지도 순서대로. */
+    roomIds.sort(function (a, b) {
+      var ha = 0, hb = 0;
+      byRoom[a].forEach(function (it) { if (hits[it.id]) ha++; });
+      byRoom[b].forEach(function (it) { if (hits[it.id]) hb++; });
+      return (hb - ha) || (roomIndex(a) - roomIndex(b));
+    });
     roomIds.forEach(function (id) { byRoom[id].sort(byCreated); });
     $('#searchTitle').textContent = '‘' + qRaw + '’';
     $('#searchMeta').textContent = roomIds.length ? (hitsTotal ? '이름 일치 ' + hitsTotal + '개 · ' : '') + '물건 ' + total + '개' : '못 찾았어요';
