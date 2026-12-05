@@ -8,10 +8,13 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 // 릴리스 서명: android/keystore.properties 가 있으면 자동으로 사용합니다.
-//   storeFile=findme-release.jks
+//   storeFile=/절대경로/findme-release.jks
 //   storePassword=...
-//   keyAlias=findme
+//   keyAlias=findme-upload
 //   keyPassword=...
+// GitHub Actions(.github/workflows/build-android.yml)가 secrets 4개
+// (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS /
+//  ANDROID_KEY_PASSWORD)를 이 keystore.properties 로 풀어서 넘겨 줍니다.
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
@@ -26,7 +29,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.0.0"
+        versionName "0.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
