@@ -1116,6 +1116,9 @@
 
     detailBody.innerHTML = '<div class="dtop">'
         + '<span class="rbadge">' + esc(roomName(g.room_id)) + '</span>'
+        + '<button type="button" class="dsay" data-say="1" aria-label="위치 읽어 주기" title="위치 읽어 주기">'
+          + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.4L12 5.6v12.8L7.4 14.5H4z"/><path d="M15.3 9.2a4.1 4.1 0 0 1 0 5.6"/><path d="M17.9 6.7a8 8 0 0 1 0 10.6"/></svg>'
+        + '</button>'
         + '<span class="spacer"></span>'
         + '<button type="button" class="xbtn" data-close-detail aria-label="닫기">✕</button>'
       + '</div>'
@@ -1126,7 +1129,15 @@
       + '<div class="dsect"><p class="seclabel">등록한 사람</p>'
         + '<span class="who ' + mcOfColor(byColorOf(it)) + '"><i class="wd" aria-hidden="true"></i>' + esc(byNameOf(it)) + '</span>'
       + '</div>'
-      + '<div class="dfoot"><button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button></div>';
+      + '<div class="vbar insheet" id="vMoveBar" hidden role="status" aria-live="polite">'
+        + '<i class="vdot" aria-hidden="true"></i>'
+        + '<span class="vtext" id="vMoveText">듣고 있어요…</span>'
+        + '<button type="button" class="vstop" data-vmove-stop="1">그만</button>'
+      + '</div>'
+      + '<div class="dfoot dfoot2">'
+        + '<button type="button" class="btn vmovebtn" data-vmove="1"><span class="vb-ico" aria-hidden="true">🎤</span><span class="vb-lbl">위치 옮기기</span></button>'
+        + '<button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button>'
+      + '</div>';
     return true;
   }
 
@@ -1152,6 +1163,8 @@
 
   function closeDetail(instant) {
     if (!detailOpen && !instant) return;
+    if (voice.mode === 'move') voiceStop();
+    voiceMoveIds = null;
     detailOpen = false;
     closeSheetEl(detailWrap);
     if (instant) { detailWrap.hidden = true; }
@@ -1281,6 +1294,7 @@
 
   function closeSheet() {
     if (!sheetOpen) return;
+    if (voice.mode === 'add') voiceStop();
     sheetOpen = false;
     closeSheetEl(sheetWrap);
     editGroup = null;
@@ -1834,6 +1848,520 @@
     scheduleBlink();
   }
 
+  /* ================================================================ 말로 찾기
+     음성 인식은 브라우저(SpeechRecognition)가 해 주고, 들은 문장은 여기서
+     한국어 말버릇을 걷어 내 '방 · 자세한 위치 · 물건 이름'으로 나눕니다.
+     마이크 하나로 세 가지를 합니다.
+       · "내 여권 어디 있어?"                 → 찾기 (+ 목소리로 답)
+       · "여권은 안방 서랍 두 번째 칸에 있어"   → 등록 (모르는 물건이면 채워서 확인)
+       · "여권 거실 서랍으로 옮겼어"           → 위치 바꾸기 */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var SR_MSG = '이 브라우저에서는 음성 인식을 지원하지 않아요. 크롬에서 열어 주세요.';
+  var VOICE_ADD_HINT = '“아이방 책상 서랍에 연필깎이 넣었어”';
+
+  /* 방 이름 대신 쓸 수 있는 말 (실제 방 이름이 항상 먼저입니다) */
+  var ROOM_ALIAS = {
+    '안방': ['큰방', '부부방'],
+    '아이방': ['애들방', '아이들방', '작은방', '키즈룸'],
+    '화장실': ['욕실'],
+    '주방': ['부엌', '키친'],
+    '창고·베란다': ['창고', '베란다', '다용도실'],
+    '펜트리': ['팬트리', '식료품창고']
+  };
+  /* 말 앞뒤에 붙는 말버릇 */
+  var VOICE_HEAD = ['어', '음', '저기', '여기', '이거', '그거', '저거', '좀', '혹시', '그냥', '지금',
+    '내', '내가', '제', '제가', '나', '우리', '물건', '찾아줘', '찾아', '알려줘', '보여줘'];
+  var VOICE_TAIL = ['어디에있어', '어디에있지', '어디있어', '어디있지', '어딨어', '어디에', '어디',
+    '있어요', '있나요', '있는지', '있어', '있지', '있니', '있다', '갔는지', '갔어', '갔지',
+    '뒀는지', '뒀어', '뒀지', '놨어', '놨지', '두었어', '찾아줘', '찾아', '알려줘', '보여줘', '좀'];
+  /* 말 끝에 오는 동작말 (앞에 위치 조사 '에/으로'가 붙어 있으면 같이) */
+  var VOICE_VERB = /(?:옮겨\s*놓았어|옮겨\s*놓았|옮겨\s*놨어|옮겨\s*놨|옮겨\s*두었어|옮겨\s*뒀어|옮겨\s*뒀|옮겨놓았어|옮겨놓았|옮겨놨어|옮겨놨|옮겨두었어|옮겨뒀어|옮겨뒀|옮겼어요|옮겼어|옮겼|옮김|옮겨|바꿔\s*놓았어|바꿔\s*놨어|바꿔\s*놨|바꿔놓았어|바꿔놨어|바꿔놨|바꿨어요|바꿨어|바꿈|바꿔|이동시켰어|이동했어요|이동했어|이동|가져갔어요|가져갔어|가져갔|가져감|치웠어요|치웠어|치웠|치움|치워|보냈어요|보냈어|보냈|보냄|보내|넣어\s*놓았어|넣어\s*놓았|넣어\s*놨어|넣어\s*놨|넣어\s*두었어|넣어\s*뒀어|넣어\s*뒀|넣어놓았어|넣어놓았|넣어놨어|넣어놨|넣어뒀어|넣어뒀|넣었어요|넣었어|넣었|넣어|놓았어|놓았|놨어|놨|두었어|두었|뒀어|뒀|보관하고\s*있어|보관했어요|보관했어|보관해|보관|정리해\s*놨어|정리해놨어|정리했어|정리해|정리|있어요|있어|있지|있다|등록해\s*줘|등록해줘|등록|추가해\s*줘|추가해줘|추가|저장해\s*줘|저장해줘|저장|기록해\s*줘|기록해줘|기록|해\s*놨어|해놨어|해\s*줘|해줘|해요)\s*$/;
+  /* 자세한 위치에 자주 나오는 가구·자리 이름 (방 이름 없이 말했을 때 이름과 위치를 가르는 데 씀) */
+  var LOC_WORDS = ['수납장', '서랍장', '신발장', '옷장', '책장', '냉장고', '화장대', '찬장', '캐비닛',
+    '수납', '서랍', '선반', '바구니', '박스', '상자', '가방', '파우치', '케이스', '책상', '탁자',
+    '식탁', '침대', '소파', '장롱', '드레스룸', '창고', '베란다', '칸', '위', '안', '밑', '아래',
+    '옆', '뒤', '앞', '속', '문', '벽'];
+  /* 위치를 바꾸는 말 */
+  var MOVE_RE = /옮|바꾸|바꿔|바꿨|바꿈|이동|가져갔|가져가|치웠|치워|보냈|보내/;
+  /* 되묻는 말 (찾기) */
+  var ASK_RE = /\?|어디|어딨|찾아|알려줘|보여줘|있나요|있니|있을까/;
+
+  /* 들은 말에서 되묻는 말버릇을 걷어 냅니다.  "여권 어디 있지?" → "여권" */
+  function cleanVoiceQuery(raw) {
+    var s = String(raw || '').replace(/[?!.,~…"'“”‘’·、]/g, ' ').replace(/\s+/g, ' ').trim();
+    for (var i = 0; i < 4; i++) {
+      var h = s.match(/^(\S+)\s+/);
+      if (!h) break;
+      var head = h[1].replace(/(?:은|는|이|가|을|를|도|만)$/, '');
+      if (VOICE_HEAD.indexOf(head) < 0 && VOICE_HEAD.indexOf(h[1]) < 0) break;
+      s = s.slice(h[0].length);
+    }
+    for (var j = 0; j < 6; j++) {
+      var t = s.match(/(\S+)$/);
+      if (!t) break;
+      var tok = t[1];
+      var bare = tok.replace(/(?:은|는|이|가|을|를|도|만)$/, '');
+      if (VOICE_TAIL.indexOf(tok) < 0 && VOICE_TAIL.indexOf(bare) < 0) break;
+      s = s.slice(0, s.length - tok.length).trim();
+    }
+    /* 마지막에 남은 조사 하나 (여권은 → 여권) */
+    s = s.replace(/(\S{2,})(?:은|는|을|를|이|가)$/, '$1');
+    return s.trim();
+  }
+
+  /* 말한 문장에서 실제 방 이름을 찾습니다. 가장 길게 걸린 이름이 이깁니다 (아이방 > 방). */
+  function findRoomWord(text, list) {
+    var best = null;
+    (list || rooms).forEach(function (r) {
+      var names = [r.name].concat(String(r.name || '').split(/[·,\/]/));
+      var al = ROOM_ALIAS[cleanName(r.name)];
+      if (al) names = names.concat(al);
+      names.forEach(function (nm) {
+        nm = cleanName(nm);
+        if (!nm) return;
+        var idx = text.indexOf(nm);
+        if (idx < 0) return;
+        if (!best || nm.length > best.word.length || (nm.length === best.word.length && idx < best.idx)) {
+          best = { id: r.id, room: r.name, word: nm, idx: idx };
+        }
+      });
+    });
+    return best;
+  }
+
+  /* 이름 끝에 붙은 조사 하나만 떼기. '이/가'는 뒤에 다른 말이 이어질 때만 뗍니다
+     (연필깎이처럼 이름 자체가 '이'로 끝나는 말을 망가뜨리지 않으려고) */
+  var KEEP_I = ['연필깎이', '손톱깎이', '고양이', '강아지', '호미', '잠자리'];
+  function voiceTidy(s, allowIGA) {
+    var t = cleanName(s);
+    t = t.replace(/^(?:내|내가|제|제가|나의|우리|그|이|저|좀|혹시|그냥|바로|약간)\s+/, '').trim();
+    if (!t) return '';
+    if (/[은는을를도만]$/.test(t) && t.length >= 2) return t.slice(0, -1).trim();
+    if (allowIGA && /[이가]$/.test(t) && t.length >= 3) {
+      for (var i = 0; i < KEEP_I.length; i++) if (t === KEEP_I[i]) return t;
+      return t.slice(0, -1).trim();
+    }
+    return t.replace(/\s+/g, ' ').trim();
+  }
+
+  function cleanDetail(s) {
+    var t = cleanName(s);
+    t = t.replace(/^(?:그|이|저|바로|대충|대략)\s+/, '').trim();
+    t = t.replace(/^(?:에다가|에다|에)\s*/, '').trim();
+    t = t.replace(/\s*(?:에다가|에다|에)$/, '').trim();
+    return t;
+  }
+
+  /* 위치 이름이 먼저 나오는 문장에서 [물건, 위치] 로 가르기 */
+  function splitPhrase(p) {
+    var t = cleanName(p), at = -1, len = 0;
+    for (var i = 0; i < LOC_WORDS.length; i++) {
+      var w = LOC_WORDS[i], idx = t.indexOf(w);
+      if (idx < 0) continue;
+      if (at < 0 || idx < at || (idx === at && w.length > len)) { at = idx; len = w.length; }
+    }
+    if (at <= 0) return ['', t];
+    return [t.slice(0, at).trim(), t.slice(at).trim()];
+  }
+
+  /* "아이방 책상 서랍에 연필깎이 넣었어" · "여권은 안방 서랍 두 번째 칸에 있어"
+     → { name, detail, roomId, roomName }   (두 말 순서 모두) */
+  function parseVoiceItem(raw, roomList) {
+    var out = { name: '', detail: '', roomId: '', roomName: '' };
+    var s = String(raw || '').replace(/[?!.,~…"'“”‘’·、]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) return out;
+    s = s.replace(/^(?:자|좀|저기|음|어|그|이제|일단)\s+/, '');
+    s = s.replace(/(?:등록해\s*줘|등록해줘|등록할게|등록|추가해\s*줘|추가해줘|추가할게|추가|기록해\s*줘|기록해줘|저장해\s*줘|저장해줘|알려줄게|말할게|말해줄게)\s*$/, '').trim();
+    var prev;
+    do { prev = s; s = s.replace(VOICE_VERB, '').trim(); } while (s !== prev);
+    if (!s) return out;
+
+    var hit = findRoomWord(s, roomList);
+    var before = '', after = s;
+    if (hit) {
+      out.roomId = hit.id;
+      out.roomName = hit.room;
+      before = s.slice(0, hit.idx).replace(/[,\s]+$/, '');
+      after = s.slice(hit.idx + hit.word.length).replace(/^\s*(?:에다가|에다|에|은|는|이|가|을|를|도|만|으로|로)(?=\s|$)\s*/, '');
+    }
+
+    /* 위치를 알려 주는 조사 '에/으로' 찾기 (에어컨처럼 '에'로 시작하는 말은 건너뜀) */
+    var loc = after.match(/(?:에(?:다가|다)?|으로|로)(?=\s|$)/);
+    var namePhrase = '', detailPhrase = '';
+
+    if (hit) {
+      if (loc) {
+        detailPhrase = after.slice(0, loc.index);
+        namePhrase = after.slice(loc.index + loc[0].length);
+        out.name = cleanName(namePhrase) ? voiceTidy(namePhrase, false) : voiceTidy(before, true);
+      } else if (cleanName(before)) {
+        out.name = voiceTidy(before, true);
+        detailPhrase = after;
+      } else {
+        out.name = voiceTidy(after, false);
+      }
+      out.detail = cleanDetail(detailPhrase);
+    } else if (loc) {
+      detailPhrase = s.slice(0, loc.index);
+      namePhrase = s.slice(loc.index + loc[0].length);
+      if (cleanName(namePhrase)) {
+        out.detail = cleanDetail(detailPhrase);
+        out.name = voiceTidy(namePhrase, false);
+      } else {
+        var sp = splitPhrase(detailPhrase);
+        out.name = voiceTidy(sp[0], true);
+        out.detail = cleanDetail(sp[1]);
+      }
+    } else {
+      out.name = voiceTidy(s, true);
+    }
+    return out;
+  }
+
+  function hasMoveIntent(text) { return MOVE_RE.test(String(text || '')); }
+  function isQuestion(text) { return ASK_RE.test(String(text || '')); }
+
+  /* '서랍' → '으로', '거실' → '로' (받침에 맞춰) */
+  function roParticle(word) {
+    var s = String(word || '');
+    if (!s) return '로';
+    var c = s.charCodeAt(s.length - 1);
+    if (c < 0xAC00 || c > 0xD7A3) return '로';
+    var jong = (c - 0xAC00) % 28;
+    return (jong === 0 || jong === 8) ? '로' : '으로';
+  }
+
+  /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
+  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0 };
+  var voiceMoveIds = null;      /* 상세 시트에서 '위치 옮기기'를 누른 물건들 */
+
+  function voicePanel(mode) {
+    if (mode === 'search') return { btn: $('#micSearch'), bar: $('#vSearchBar'), text: $('#vSearchText') };
+    if (mode === 'add') return { btn: $('#voiceAdd'), bar: $('#vAddBar'), text: $('#vAddText') };
+    if (mode === 'move') return { btn: $('.vmovebtn'), bar: $('#vMoveBar'), text: $('#vMoveText') };
+    return {};
+  }
+
+  function voiceUiReset() {
+    if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
+    voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = '';
+    ['search', 'add', 'move'].forEach(function (m) {
+      var p = voicePanel(m);
+      if (p.btn) p.btn.classList.remove('on');
+      if (p.bar) p.bar.hidden = true;
+      if (p.text) p.text.textContent = '듣고 있어요…';
+    });
+    var am = $('#voiceAddMain'), as = $('#voiceAddSub');
+    if (am) am.textContent = '말로 등록하기';
+    if (as) as.textContent = VOICE_ADD_HINT;
+    var ml = $('.vmovebtn .vb-lbl');
+    if (ml) ml.textContent = '위치 옮기기';
+  }
+
+  function voiceStop() {
+    if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
+    if (voice.rec) { try { voice.rec.stop(); } catch (e) {} }
+  }
+
+  function voiceStart(mode) {
+    if (!SR) { showToast(SR_MSG); return; }
+    if (voice.mode === mode) { voiceStop(); return; }   /* 한 번 더 누르면 그만 */
+    if (voice.rec) { try { voice.rec.abort ? voice.rec.abort() : voice.rec.stop(); } catch (e) {} }
+    voiceUiReset();
+
+    var rec;
+    try { rec = new SR(); } catch (e) { showToast(SR_MSG); return; }
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    voice.rec = rec; voice.mode = mode;
+
+    var panel = voicePanel(mode);
+    if (panel.btn) panel.btn.classList.add('on');
+    if (panel.bar) panel.bar.hidden = false;
+    if (panel.text) panel.text.textContent = '듣고 있어요…';
+    if (mode === 'search') {
+      var qEl = $('#q');
+      if (qEl) qEl.blur();
+      showAnswer('');
+      if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?”';
+    } else if (mode === 'add') {
+      $('#voiceAddMain').textContent = '듣고 있어요…';
+      $('#voiceAddSub').textContent = VOICE_ADD_HINT;
+    } else if (mode === 'move') {
+      var ml = $('.vmovebtn .vb-lbl');
+      if (ml) ml.textContent = '듣고 있어요…';
+      if (panel.text) panel.text.textContent = '듣고 있어요… “거실 서랍으로 옮겼어”';
+    }
+
+    rec.onresult = function (ev) {
+      var fin = '', itr = '', i;
+      for (i = 0; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (!r || !r[0]) continue;
+        if (r.isFinal) fin += r[0].transcript; else itr += r[0].transcript;
+      }
+      if (fin) voice.final = (voice.final + ' ' + fin).trim();
+      voice.interim = itr;
+      var live = (voice.final + ' ' + itr).trim();
+      if (live && panel.text) panel.text.textContent = live;
+      if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
+    };
+    rec.onerror = function (ev) {
+      voice.err = (ev && (ev.error || ev.message)) || 'error';
+    };
+    rec.onend = function () {
+      if (voice.mode !== mode) return;
+      var text = (voice.final || voice.interim || '').trim();
+      var err = voice.err;
+      voiceUiReset();
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
+        showToast('마이크를 쓸 수 없어요. 주소창 옆 자물쇠에서 마이크를 허용해 주세요.');
+        return;
+      }
+      if (err === 'network') {
+        showToast('음성 인식 서버에 연결하지 못했어요. 인터넷을 확인해 주세요.');
+        return;
+      }
+      if (!text) { showToast('잘 안 들렸어요. 한 번 더 말해 주세요.'); return; }
+      if (panel.btn && panel.btn.blur) panel.btn.blur();
+      if (mode === 'search') voiceMainDone(text);
+      else if (mode === 'add') voiceAddDone(text);
+      else voiceMoveDone(text, voiceMoveIds);
+    };
+
+    try { rec.start(); }
+    catch (e) { voiceUiReset(); showToast(SR_MSG); return; }
+    voice.timer = setTimeout(function () {
+      voice.timer = 0;
+      if (voice.mode === mode && !voice.final && !voice.interim) { try { rec.stop(); } catch (e) {} }
+    }, 9000);
+  }
+
+  /* --------------------------------------------- 찾기 (+ 목소리로 답해 주기) */
+  var answerT = 0;
+  function showAnswer(text) {
+    var el = $('#vAnswer');
+    if (!el) return;
+    if (!text) { el.hidden = true; return; }
+    $('#vAnswerText').textContent = text;
+    el.hidden = false;
+  }
+
+  /* 이름으로 물건 위치를 찾아 말로 답합니다. "안방, 서랍 두 번째 칸에 있어요!"
+     같은 이름이 여러 방에 있으면 "안방 외 1곳에 있어요" */
+  function answerFor(text) {
+    var n = norm(text);
+    if (!n || !items.length) return null;
+    var hits = items.filter(function (it) { return norm(it.name) === n; });
+    if (!hits.length) hits = items.filter(function (it) { return norm(it.name).indexOf(n) >= 0; });
+    if (!hits.length) hits = items.filter(function (it) { return itemMatches(it, n); });
+    if (!hits.length) return null;
+    var order = [], byRoom = {};
+    hits.forEach(function (it) {
+      if (!byRoom[it.room_id]) { byRoom[it.room_id] = []; order.push(it.room_id); }
+      byRoom[it.room_id].push(it);
+    });
+    var first = byRoom[order[0]][0];
+    var rm = roomName(first.room_id);
+    var det = cleanName(first.detail || '');
+    var said = order.length > 1
+      ? rm + ' 외 ' + (order.length - 1) + '곳에 있어요!'
+      : rm + (det ? ', ' + det + '에 있어요!' : '에 있어요!');
+    return { text: said, item: first, rooms: order.length };
+  }
+
+  function sayAnswer(text) {
+    showAnswer(text);
+    speakText(text);
+  }
+
+  /* 마이크 하나로: 옮기기 → 등록 → 찾기 순서로 알아봅니다 */
+  function voiceMainDone(text) {
+    if (hasMoveIntent(text)) { voiceMoveDone(text, null); return; }
+    if (!isQuestion(text)) {
+      var p = parseVoiceItem(text, rooms);
+      if (p.name && (p.roomId || p.detail) && p.name.length >= 2) {
+        var known = items.filter(function (it) { return norm(it.name) === norm(p.name); });
+        if (known.length) {          /* 이미 아는 물건이면 등록하지 않고 지금 위치를 답해 줍니다 */
+          var qEl0 = $('#q');
+          if (qEl0) qEl0.value = p.name;
+          setQuery(p.name);
+          var a0 = answerFor(p.name);
+          if (a0) sayAnswer(a0.text);
+          return;
+        }
+        openSheetNew(p.roomId || selected);
+        voiceAddDone(text);          /* 채운 뒤 저장하기만 누르면 됩니다 */
+        showToast('말로 채웠어요 · 저장하기만 누르면 돼요');
+        return;
+      }
+    }
+    var cleaned = cleanVoiceQuery(text);
+    if (!cleaned) { showToast('무슨 물건인지 못 들었어요. 한 번 더 말해 주세요.'); return; }
+    var qEl = $('#q');
+    if (qEl) qEl.value = cleaned;
+    setQuery(cleaned);
+    var ans = answerFor(cleaned);
+    if (ans) {
+      sayAnswer(ans.text);
+      happy();
+    } else {
+      showAnswer('');
+      showToast('‘' + cleaned + '’은 아직 등록된 물건이 없어요');
+    }
+  }
+
+  function flashField(sel) {
+    var el = $(sel);
+    if (!el) return;
+    el.classList.remove('vfilled');
+    void el.offsetWidth;
+    el.classList.add('vfilled');
+    setTimeout(function () { el.classList.remove('vfilled'); }, 1300);
+  }
+
+  function voiceAddDone(text) {
+    if (!sheetOpen) return;
+    var p = parseVoiceItem(text, rooms);
+    var parts = [];
+    if (p.roomId) {
+      pickRoom = p.roomId;
+      buildRoomPick();
+      parts.push(roomName(p.roomId));
+    }
+    if (p.detail) {
+      $('#fDetail').value = p.detail;
+      buildQuick();
+      flashField('#fDetail');
+      parts.push(p.detail);
+    }
+    if (p.name) {
+      $('#fName').value = p.name;
+      $('#fName').classList.remove('bad');
+      $('#errName').hidden = true;
+      flashField('#fName');
+      parts.push(p.name);
+    }
+    if (!parts.length) {
+      showToast('못 알아들었어요. “아이방 서랍에 연필깎이”처럼 말해 주세요.');
+      return;
+    }
+    if (!p.name) {
+      showToast(parts.join(' · ') + ' 채웠어요 · 물건 이름을 말해 주세요');
+      return;
+    }
+    showToast(parts.join(' · ') + ' 채웠어요!');
+  }
+
+  /* ------------------------------------------------------- 위치 옮기기 (수정) */
+  async function voiceMoveDone(text, targetIds) {
+    var p = parseVoiceItem(text, rooms);
+    if (!p.roomId) {
+      showToast('어느 방으로 옮겼는지 말해 주세요. “거실 서랍으로 옮겼어”');
+      return;
+    }
+    var ids = targetIds || null, label = '';
+    if (!ids) {
+      if (!p.name) { showToast('무슨 물건을 옮겼는지 말해 주세요.'); return; }
+      var n = norm(p.name);
+      var cands = items.filter(function (it) { return norm(it.name) === n; });
+      if (!cands.length) cands = items.filter(function (it) { return norm(it.name).indexOf(n) >= 0; });
+      if (!cands.length) {
+        showToast('‘' + p.name + '’은 아직 등록된 물건이 없어요');
+        return;
+      }
+      var keySet = {};
+      cands.forEach(function (it) { keySet[keyOf(it)] = 1; });
+      if (Object.keys(keySet).length > 1) {
+        var qEl0 = $('#q');
+        if (qEl0) qEl0.value = p.name;
+        setQuery(p.name);
+        showToast('같은 이름이 ' + Object.keys(keySet).length + '곳에 있어요. 옮길 것을 골라 주세요');
+        return;
+      }
+      ids = cands.map(function (it) { return it.id; });
+      label = cands[0].name;
+    } else {
+      var first = findItem(ids[0]);
+      label = (first && first.name) || '물건';
+    }
+
+    var detail = p.detail || '';
+    var rm = roomName(p.roomId);
+    try {
+      var res = await sb.from('findme_items').update({ room_id: p.roomId, detail: detail }).in('id', ids);
+      if (res && res.error) throw new Error(res.error.message || String(res.error));
+    } catch (e) {
+      showToast(errText(e));
+      return;
+    }
+    try {
+      await loadHouseData();
+    } catch (e) { /* 새로 고침이 늦어도 아래에서 다시 그립니다 */ }
+    selected = p.roomId;
+    q = ''; qRaw = '';
+    var qEl = $('#q');
+    if (qEl) qEl.value = '';
+    var cq = $('#clearQ');
+    if (cq) cq.hidden = true;
+    showAnswer('');
+    voiceMoveIds = null;
+    if (detailOpen) closeDetail(true);
+    renderHouse();
+    render();
+    showToast(label + ' 위치를 ' + rm + (detail ? ' · ' + detail : '') + roParticle(detail || rm) + ' 옮겼어요!');
+    var sayText = (detail ? rm + ' ' + detail : rm) + roParticle(detail || rm) + ' 옮겼어요!';
+    speakText(sayText);
+  }
+
+  /* --------------------------------------------------------- 목소리로 읽기 */
+  function speakText(text) {
+    if (!text) return false;
+    if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+      showToast('이 브라우저에서는 읽어 주기를 지원하지 않아요.');
+      return false;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      var u = new window.SpeechSynthesisUtterance(text);
+      u.lang = 'ko-KR';
+      u.rate = 0.95;
+      var vs = window.speechSynthesis.getVoices() || [];
+      for (var i = 0; i < vs.length; i++) if (/^ko/i.test(vs[i].lang)) { u.voice = vs[i]; break; }
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (e) {
+      showToast('읽어 주지 못했어요.');
+      return false;
+    }
+  }
+
+  function speakDetail() {
+    if (!detailState) return;
+    var g = groupByKey(detailState.key);
+    if (!g) return;
+    var room = roomName(g.room_id);
+    var d = cleanName(g.detail || '');
+    var said = d ? room + ', ' + d + (/에$/.test(d) ? ' 있어요' : '에 있어요') : room + '에 있어요';
+    if (!speakText(said)) return;
+    var b = $('.dsay');
+    if (b) { b.classList.add('on'); setTimeout(function () { b.classList.remove('on'); }, 1500); }
+  }
+
+  /* 시험·점검용 (앱 동작에는 쓰이지 않습니다) */
+  window.FINDME_VOICE = {
+    cleanQuery: cleanVoiceQuery,
+    parseItem: parseVoiceItem,
+    answerFor: answerFor,
+    hasMoveIntent: hasMoveIntent,
+    isQuestion: isQuestion,
+    ro: roParticle,
+    speak: speakText,
+    supported: !!SR
+  };
+
   /* ================================================================== 이벤트 */
   var bound = false;
 
@@ -1924,19 +2452,29 @@
       if (e.key === 'Enter') { e.preventDefault(); $('#btnCreateHouse').click(); }
     });
 
+    var micBtn = $('#micSearch');
+    if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
+    var vStopBtn = $('#vSearchStop');
+    if (vStopBtn) vStopBtn.addEventListener('click', voiceStop);
+    var vAddBtn = $('#voiceAdd');
+    if (vAddBtn) vAddBtn.addEventListener('click', function () { voiceStart('add'); });
+    var vAddStop = $('#vAddStop');
+    if (vAddStop) vAddStop.addEventListener('click', voiceStop);
+
     var qEl = $('#q');
     qEl.addEventListener('input', function () {
+      showAnswer('');
       setQuery(qEl.value);
       if (qEl.value.trim().length && items.some(function (it) { return itemMatches(it, q); })) happy();
     });
     qEl.addEventListener('focus', function () { focusing = true; if (badge) badge.classList.add('focus'); look(-2.5, -3.5); });
     qEl.addEventListener('blur', function () { focusing = false; if (badge) badge.classList.remove('focus'); scheduleWander(); });
-    $('#clearQ').addEventListener('click', function () { qEl.value = ''; setQuery(''); qEl.focus(); });
+    $('#clearQ').addEventListener('click', function () { qEl.value = ''; showAnswer(''); setQuery(''); qEl.focus(); });
 
     $('#houseSvg').addEventListener('click', function (e) {
       var g = e.target.closest('.room');
       if (!g) return;
-      if (qEl.value) { qEl.value = ''; q = ''; qRaw = ''; $('#clearQ').hidden = true; }
+      if (qEl.value) { qEl.value = ''; q = ''; qRaw = ''; $('#clearQ').hidden = true; showAnswer(''); }
       selected = g.getAttribute('data-room');
       render();
       var p = $('#roomPanel');
@@ -2153,6 +2691,21 @@
       if (zoomOpen) { closeZoom(); return; }
       var z = e.target.closest('[data-zoom]');
       if (z) { openZoom(z.getAttribute('data-zoom'), (z.querySelector('img') || {}).alt || ''); return; }
+      if (e.target.closest('[data-say]')) { speakDetail(); return; }
+      if (e.target.closest('[data-vmove-stop]')) { voiceStop(); return; }
+      if (e.target.closest('[data-vmove]')) {
+        var mg = detailState ? groupByKey(detailState.key) : null;
+        if (mg) {
+          voiceMoveIds = mg.items.map(function (x) { return x.id; });
+          voiceStart('move');
+        }
+        return;
+      }
+      if (e.target.closest('[data-vans]')) {
+        var at = $('#vAnswerText');
+        if (at) speakText(at.textContent);
+        return;
+      }
       var op = e.target.closest('[data-open]');
       if (op) { openDetail(op.getAttribute('data-open'), op.getAttribute('data-item') || ''); return; }
       var ed = e.target.closest('[data-edit]');

@@ -526,3 +526,46 @@ section.panel{margin-top:18px;min-width:0}
 .aicand em{display:block;font-style:normal;font-weight:500;font-size:11px;color:var(--ink-sub);margin-top:2px;word-break:keep-all}
 .aicand em.airoom{color:var(--sage-deep);font-weight:700}
 .aicands{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+
+/* ---------- 말로 찾기 · 말로 등록하기 (음성) ---------- */
+.searchbar .micbtn{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--bg2);border:1.5px solid var(--line-strong);color:var(--ink-sub);transition:background .15s,border-color .15s,color .15s,transform .12s}
+.searchbar .micbtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.searchbar .micbtn:active{transform:scale(.94)}
+.searchbar .micbtn.on{background:var(--accent);border-color:var(--ink);color:#fff;animation:micPulse 1.2s ease-out infinite}
+@keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(255,122,89,.45)}70%{box-shadow:0 0 0 9px rgba(255,122,89,0)}100%{box-shadow:0 0 0 0 rgba(255,122,89,0)}}
+.vbar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;background:var(--card);border:1.5px solid var(--line-strong);border-radius:14px;font-size:12.5px;color:var(--ink-sub);box-shadow:var(--shadow);animation:fadein .16s ease}
+.vbar[hidden]{display:none}
+.vbar .vdot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:0 0 auto;animation:vdot 1s ease-in-out infinite}
+@keyframes vdot{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+.vbar .vtext{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:600}
+.vbar .vstop{flex:0 0 auto;font-size:11.5px;font-weight:800;color:var(--ink-sub);background:var(--bg2);border:1px solid var(--line-strong);border-radius:999px;padding:4px 10px}
+.voiceadd{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:11px 14px;background:var(--butter);border:2px solid var(--ink);border-radius:16px;box-shadow:0 3px 0 var(--line-strong);text-align:left;transition:transform .12s,box-shadow .12s,background .15s}
+.voiceadd:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-strong)}
+.voiceadd .va-ico{font-size:19px;line-height:1;flex:0 0 auto}
+.voiceadd .va-tx{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.voiceadd .va-main{font-size:13.5px;font-weight:800;color:var(--ink);letter-spacing:-.2px}
+.voiceadd .va-sub{font-size:10.5px;font-weight:500;color:var(--ink-sub);letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.voiceadd.on{background:var(--sage-soft);border-color:var(--ink)}
+.voiceadd.on .va-main{color:var(--sage-deep)}
+.vbar.insheet{margin-top:6px;background:var(--bg2)}
+.inp.vfilled{animation:vfill 1.2s ease}
+@keyframes vfill{0%{box-shadow:0 0 0 0 rgba(60,141,115,0)}18%{box-shadow:0 0 0 3px rgba(60,141,115,.35);background:var(--sage-soft)}100%{box-shadow:0 0 0 0 rgba(60,141,115,0)}}
+.dtop .dsay{flex:0 0 auto;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--bg2);border:1.5px solid var(--line-strong);color:var(--ink-sub);transition:background .15s,color .15s,transform .12s}
+.dtop .dsay svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dtop .dsay:active{transform:scale(.92)}
+.dtop .dsay.on{background:var(--accent);color:#fff;border-color:var(--ink)}
+
+/* ---------- 말로 찾은 답 (목소리 + 다시 읽기) ---------- */
+.vans{display:flex;align-items:center;gap:9px;margin-top:9px;padding:11px 13px;background:var(--sage-soft);border:1.5px solid var(--sage);border-radius:16px;box-shadow:var(--shadow);cursor:pointer;animation:fadein .2s ease}
+.vans[hidden]{display:none}
+.vans-ico{width:19px;height:19px;flex:0 0 auto;fill:none;stroke:var(--sage-deep);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vans-text{flex:1;min-width:0;font-size:13.5px;font-weight:700;color:var(--sage-deep);letter-spacing:-.2px;line-height:1.4}
+.vans-re{flex:0 0 auto;font-size:10.5px;font-weight:800;color:var(--sage-deep);opacity:.6;border:1px solid var(--sage);border-radius:999px;padding:3px 8px}
+.vans:active{transform:scale(.995)}
+
+/* ---------- 자세한 위치 시트 하단 (위치 옮기기 + 수정하기) ---------- */
+.dfoot2{display:flex;gap:9px;align-items:stretch}
+.dfoot2 .btn.primary{flex:1;width:auto}
+.dfoot2 .vmovebtn{flex:0 0 auto;width:auto;display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:800;padding:11px 13px;background:var(--bg2);border:1.5px solid var(--line-strong);box-shadow:none;color:var(--sage-deep)}
+.dfoot2 .vmovebtn .vb-ico{font-size:14px;line-height:1}
+.dfoot2 .vmovebtn.on{background:var(--sage-soft);border-color:var(--sage);animation:micPulse 1.2s ease-out infinite}
