@@ -949,10 +949,6 @@
     });
   }
 
-  function byChip(name, color) {
-    return '<span class="byname ' + mcOfColor(color) + '"><i aria-hidden="true"></i>' + esc(name) + '</span>';
-  }
-
   /* 물건 하나 = 칩 하나. 칩을 누르면 그 자리의 사진·방·등록자·자세한 위치가 열린다. */
   function itemChip(g, it, hit) {
     return '<button type="button" class="ichip' + (hit ? ' hit' : '') + '" data-open="' + esc(g.key) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 자세한 위치 보기">'
@@ -971,8 +967,6 @@
     }
     var head = '<div class="ghead">' + thumb
       + (showRoom ? '<span class="rbadge">' + esc(roomName(g.room_id)) + '</span>' : '')
-      + '<span class="spacer"></span>'
-      + byChip(byNameOf(first), color)
       + '</div>';
     return '<article class="gcard ' + mcOfColor(color) + '">'
       + head
