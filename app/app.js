@@ -2184,7 +2184,7 @@
     if (hasMoveIntent(text) || /(?:으로|로)$/.test(tail)) { voiceMoveDone(text, null); return; }
     if (!isQuestion(text)) {
       var p = parseVoiceItem(text, rooms);
-      if (p.name && (p.roomId || p.detail) && p.name.length >= 2) {
+      if (p.name && p.name.length >= 2) {
         var known = items.filter(function (it) { return norm(it.name) === norm(p.name); });
         if (known.length) {          /* 이미 아는 물건이면 등록하지 않고 지금 위치를 답해 줍니다 */
           var qEl0 = $('#q');
@@ -2194,9 +2194,19 @@
           if (a0) sayAnswer(a0.text);
           return;
         }
+        if (p.roomId) {              /* 물건 이름도 방도 다 들었으면 시트 없이 바로 저장 */
+          voiceQuickAdd(p);
+          return;
+        }
+        openSheetNew(selected);
+        voiceAddDone(text);          /* 방만 골라서 저장하기만 누르면 됩니다 */
+        showToast('방만 골라서 저장해 주세요');
+        return;
+      }
+      if (p.roomId || p.detail) {    /* 방은 들었는데 물건 이름을 못 들은 경우 */
         openSheetNew(p.roomId || selected);
-        voiceAddDone(text);          /* 채운 뒤 저장하기만 누르면 됩니다 */
-        showToast('말로 채웠어요 · 저장하기만 누르면 돼요');
+        voiceAddDone(text);
+        showToast(p.name ? '물건 이름을 한 번 더 말해 주세요' : '물건 이름을 말해 주세요');
         return;
       }
     }
@@ -2213,6 +2223,80 @@
       showAnswer('');
       showToast('‘' + cleaned + '’은 아직 등록된 물건이 없어요');
     }
+  }
+
+  /* 메인 마이크에서 들은 등록 문장을 확인 시트 없이 바로 저장합니다.
+     "여권은 안방 서랍 두 번째 칸에 있어" → 안방 · 서랍 두 번째 칸 · 여권을 넣고
+     화면을 바로 고친 뒤 "안방, 서랍 두 번째 칸에 여권 등록했어요!" 하고 읽어 줍니다. */
+  var voiceSaving = false;
+  async function voiceQuickAdd(p) {
+    if (voiceSaving) { showToast('방금 등록하는 중이에요. 잠깐만요!'); return; }
+    var name = cleanName(p.name || '');
+    var roomId = p.roomId || '';
+    if (!name || !roomId || !house) return;
+    var detail = cleanDetail(p.detail || '');
+    var rm = roomName(roomId);
+    var myName = (me && me.display_name) || suggestName() || '가족';
+    var myColor = me && typeof me.color_index === 'number' ? me.color_index : 0;
+
+    voiceSaving = true;
+    try {
+      var ins = await sb.from('findme_items').insert({
+        house_id: house.id,
+        room_id: roomId,
+        name: name,
+        detail: detail,
+        photo_path: null,
+        created_by_user_id: user.id,
+        created_by_name: myName,
+        created_by_color: myColor
+      });
+      dbErr(ins);
+    } catch (e) {
+      voiceSaving = false;
+      /* 저장에 실패하면 들은 말을 잃지 않도록 시트에 채워 두고 다시 저장할 수 있게 합니다 */
+      openSheetNew(roomId);
+      $('#fName').value = name;
+      $('#fDetail').value = detail;
+      buildQuick();
+      flashField('#fName');
+      showToast(errText(e) + ' · 저장하기를 눌러 다시 시도해 주세요');
+      return;
+    }
+    voiceSaving = false;
+
+    /* 서버 응답을 기다리지 않고 화면부터 바로 반영합니다 */
+    items.push({
+      id: 'tmp-' + Date.now(),
+      house_id: house.id,
+      room_id: roomId,
+      name: name,
+      detail: detail,
+      photo_path: null,
+      created_at: new Date().toISOString(),
+      created_by_name: myName,
+      created_by_color: myColor
+    });
+    selected = roomId;
+    q = ''; qRaw = '';
+    var qEl = $('#q');
+    if (qEl) qEl.value = '';
+    var cq = $('#clearQ');
+    if (cq) cq.hidden = true;
+    showAnswer('');
+    if (detailOpen) closeDetail(true);
+    renderHouse();
+    render();
+    happy();
+    showToast('✅ 등록 완료 · ' + rm + ' · ' + name);
+    speakText(detail ? rm + ', ' + detail + '에 ' + name + ' 등록했어요!' : rm + '에 ' + name + ' 등록했어요!');
+
+    /* 실제 DB 행으로 맞추기 (다른 가족 화면과도 곧 같아집니다) */
+    try {
+      await loadHouseData();
+      renderHouse();
+      render();
+    } catch (e) { /* 새로 고침이 늦어도 위에서 이미 등록돼 있어요 */ }
   }
 
   function flashField(sel) {
