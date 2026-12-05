@@ -1726,8 +1726,11 @@
     try {
       /* 방 안의 물건까지 함께 지운다 (room_id 는 on delete set null 이라 방만 지우면 물건이 남는다) */
       if (cnt > 0) {
+        var paths = items.filter(function (it) { return it.room_id === id && it.photo_path; })
+          .map(function (it) { return it.photo_path; });
         var delItems = await sb.from('findme_items').delete().eq('house_id', house.id).eq('room_id', id);
         dbErr(delItems);
+        for (var pi = 0; pi < paths.length; pi++) await deletePhoto(paths[pi]);
       }
       var del = await sb.from('house_rooms').delete().eq('id', id);
       dbErr(del);
