@@ -2694,15 +2694,35 @@
     });
 
     $('#shareCode').addEventListener('click', async function () {
+      var btn = this;
       var code = (house && house.invite_code) || '';
       var text = '우리 집 물건 찾기 앱 ‘찾아줘’ 초대 코드는 ' + code + ' 야. 앱에서 이 코드를 넣으면 같이 써!';
-      if (navigator.share) {
-        try { await navigator.share({ title: '찾아줘 초대', text: text }); return; } catch (e) {}
+      function isCancel(err) {
+        var m = (err && (err.name + ' ' + (err.message || err.error || ''))) || '';
+        return /abort|cancel/i.test(m) || (err && err.errorCode === 'ERR_CANCELED');
       }
+      /* 1) 안드로이드 네이티브 공유 시트 (@capacitor/share) — 카톡이 바로 뜬다 */
+      var Share = plugin('Share');
+      if (Share && Share.share) {
+        try {
+          await Share.share({ title: '찾아줘 초대', text: text, dialogTitle: '가족에게 초대 보내기' });
+          return;
+        } catch (e) {
+          if (isCancel(e)) return;   // 사용자가 공유 시트를 닫음 — 클립보드로 넘어가지 않는다
+        }
+      }
+      /* 2) 웹 공유 API */
+      if (navigator.share) {
+        try { await navigator.share({ title: '찾아줘 초대', text: text }); return; }
+        catch (e) { if (isCancel(e)) return; }
+      }
+      /* 3) 공유를 쓸 수 없을 때만 클립보드 복사 — 안드로이드 시스템 '복사했어요' 토스트와 겹치지 않게 토스트는 띄우지 않는다 */
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(text);
-          showToast('초대 문구를 복사했어요 · 카톡에 붙여 넣으세요');
+          btn.textContent = '복사했어요 · 카톡에 붙여넣기 ✓';
+          btn.classList.add('copied');
+          setTimeout(function () { btn.textContent = '카톡으로 보내기'; btn.classList.remove('copied'); }, 2000);
           return;
         }
       } catch (e) {}

@@ -233,7 +233,7 @@ section.panel{margin-top:18px;min-width:0}
 .empty{padding:26px 18px;text-align:center;border:1.5px dashed var(--line-strong);border-radius:20px;color:var(--ink-sub);background:var(--bg2)}
 .empty .big{font-family:var(--font-d);font-size:16px;color:var(--ink);margin-bottom:4px}
 .empty p{margin:0 0 14px;font-size:12.5px;line-height:1.5;word-break:keep-all}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:var(--font-d);font-size:14px;padding:11px 18px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink);box-shadow:0 3px 0 var(--line-strong);transition:transform .12s,box-shadow .12s}
+.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:var(--font-d);font-size:14px;padding:11px 18px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink);box-shadow:0 3px 0 var(--line-strong);transition:transform .12s,box-shadow .12s}
 .btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-strong)}
 .btn.primary{background:var(--accent);color:#fff;border-color:var(--ink);box-shadow:0 3px 0 var(--ink)}
 .btn.primary:active{box-shadow:0 1px 0 var(--ink)}
@@ -242,11 +242,11 @@ section.panel{margin-top:18px;min-width:0}
 /* ---------- floating action area (＋ 물건 등록 · 🎤 등록·찾기·옮기기) ---------- */
 .fabs{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:40;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:calc(100vw - 24px)}
 .fabs[hidden]{display:none}
-.fab{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-family:var(--font-d);font-size:clamp(13.5px,4vw,15px);line-height:1;padding:14px 18px;border-radius:999px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 4px 0 var(--ink);white-space:nowrap;transition:transform .14s,box-shadow .14s}
+.fab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-family:var(--font-d);font-size:clamp(13.5px,4vw,15px);line-height:1;padding:14px 18px;border-radius:999px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 4px 0 var(--ink);white-space:nowrap;transition:transform .14s,box-shadow .14s}
 .fab:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .fab .plus{font-size:17px;line-height:1;margin-top:-1px}
 /* 검색창 옆에 따로 선 말로 등록·찾기·옮기기 pill */
-.searchrow .fabmic{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;font-family:var(--font-d);font-size:12.5px;font-weight:800;line-height:1;padding:0 13px 0 11px;border-radius:18px;background:var(--butter);color:var(--ink);border:2px solid var(--accent-deep);box-shadow:0 3px 0 var(--line-strong);white-space:nowrap;letter-spacing:-.4px;transition:transform .12s,box-shadow .12s,background .15s,border-color .15s}
+.searchrow .fabmic{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;font-family:var(--font-d);font-size:12.5px;font-weight:800;line-height:1;padding:0 13px 0 11px;border-radius:18px;background:var(--butter);color:var(--ink);border:2px solid var(--accent-deep);box-shadow:0 3px 0 var(--line-strong);white-space:nowrap;letter-spacing:-.4px;transition:transform .12s,box-shadow .12s,background .15s,border-color .15s}
 .searchrow .fabmic .fm-ico{font-size:13px;line-height:1;flex:0 0 auto}
 .searchrow .fabmic .fm-lbl{flex:0 0 auto}
 .searchrow .fabmic:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-strong);background:var(--accent-soft)}
