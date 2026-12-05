@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261205-3" />
+<link rel="stylesheet" href="styles.css?v=20261205-4" />
 </head>
 <body>
 
@@ -243,22 +243,9 @@
         <div class="photoprev" id="photoPrev" hidden><img id="photoImg" alt="물건 사진 미리보기" /><button type="button" id="photoDel" aria-label="사진 빼기">✕</button></div>
       </div>
 
-      <div class="aibox">
-        <button type="button" class="aibtn" id="aiBtn" aria-expanded="false" aria-controls="aiPanel">
-          <span class="aiglow" aria-hidden="true"><svg class="spark" viewBox="0 0 24 24"><path d="M12 2.6l1.9 5.2 5.2 1.9-5.2 1.9L12 16.8l-1.9-5.2L4.9 9.7l5.2-1.9z"/><path d="M18.4 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
-          <span class="aitx"><b id="aiBtnTitle">사진으로 AI 자동 채우기</b><span id="aiBtnSub">찍은 사진에서 물건·상세 위치를 읽어 채워요</span></span>
-          <span class="aibadge" id="aiBadge">Gemini</span>
-        </button>
-        <div class="aipanel" id="aiPanel" hidden>
-          <div class="aihead"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l1.9 5.2 5.2 1.9-5.2 1.9L12 16.8l-1.9-5.2L4.9 9.7l5.2-1.9z"/><path d="M18.4 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg> <span id="aiHeadText">사진 한 장이면 이렇게 채워져요</span></div>
-          <div class="aimock" id="aiMock" aria-hidden="true">
-            <div class="aimrow"><span>물건</span><b>보조배터리 · C타입 케이블 · 이어폰 케이스</b></div>
-            <div class="aimrow"><span>상세 위치</span><b>TV장 아래 첫 번째 서랍 · 검은 파우치 안</b></div>
-          </div>
-          <div class="aicands" id="aiCandidates"></div>
-          <p class="ainote" id="aiNote">서랍을 열어 놓고 찍기만 하면, 사진 속 물건 이름과 <b>상세 위치 문장</b>을 만들어 드려요. 사진에서 읽을 수 없는 값은 만들지 않아요.</p>
-          <button type="button" class="btn ghost aidemo" id="aiDemo">예시로 채워 보기</button>
-        </div>
+      <div class="aipanel" id="aiPanel" hidden>
+        <div class="aihead" role="status" aria-live="polite"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l1.9 5.2 5.2 1.9-5.2 1.9L12 16.8l-1.9-5.2L4.9 9.7l5.2-1.9z"/><path d="M18.4 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg> <span id="aiHeadText">사진에서 읽은 후보예요</span></div>
+        <div class="aicands" id="aiCandidates"></div>
       </div>
     </div>
 
@@ -435,6 +422,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261205-3"></script>
+<script src="app.js?v=20261205-4"></script>
 </body>
 </html>

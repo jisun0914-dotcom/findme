@@ -26,10 +26,6 @@
     { name: '펜트리' }
   ];
   var QUICK = ['맨 위 칸', '왼쪽 안쪽', '오른쪽 앞줄', '파우치 안', '투명 박스', '뒤쪽'];
-  var AI_SAMPLE = {
-    names: ['보조배터리', 'C타입 케이블', '이어폰 케이스'],
-    detail: 'TV장 아래 첫 번째 서랍 · 검은 파우치 안'
-  };
 
   /* ---------------------------------------------------------------- 도우미 */
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -1205,11 +1201,8 @@
 
   function resetAi() {
     $('#aiPanel').hidden = true;
-    $('#aiBtn').setAttribute('aria-expanded', 'false');
     $('#aiCandidates').innerHTML = '';
-    $('#aiMock').hidden = false;
-    $('#aiHeadText').textContent = '사진 한 장이면 이렇게 채워져요';
-    $('#aiNote').hidden = false;
+    aiStatus('사진에서 읽은 후보예요');
   }
 
   function openSheetNew(roomId, prefill) {
@@ -1422,11 +1415,9 @@
     }
     var panel = $('#aiPanel');
     panel.hidden = false;
-    $('#aiBtn').setAttribute('aria-expanded', 'true');
     $('#aiCandidates').innerHTML = '';
-    $('#aiMock').hidden = true;
-    $('#aiNote').hidden = true;
     aiStatus('사진을 줄이는 중이에요…');
+    setTimeout(function () { try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }, 80);
 
     var dataUrl = await new Promise(function (resolve) { compressImage(file, AI_MAX_SIDE, resolve); });
     if (!dataUrl) { aiStatus('사진을 읽지 못했어요. 다른 사진으로 다시 시도해 주세요.', true); return; }
@@ -1981,20 +1972,6 @@
       setPhotoPreview();
     });
 
-    $('#aiBtn').addEventListener('click', function () {
-      var p = $('#aiPanel'), open = p.hidden;
-      p.hidden = !open;
-      this.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) setTimeout(function () { try { p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }, 80);
-    });
-    $('#aiDemo').addEventListener('click', function () {
-      var filled = 0;
-      if (!$('#fName').value.trim()) { $('#fName').value = AI_SAMPLE.names[0]; $('#fItems').value = AI_SAMPLE.names.slice(1).join(', '); filled++; }
-      if (!$('#fDetail').value.trim()) { $('#fDetail').value = AI_SAMPLE.detail; buildQuick(); filled++; }
-      $('#errName').hidden = true;
-      $('#fName').classList.remove('bad');
-      showToast(filled ? '예시로 채웠어요 · 사진을 넣으면 실제로 읽어 드려요' : '이미 다 채워져 있어요');
-    });
     $('#aiCandidates').addEventListener('click', function (e) {
       var b = e.target.closest('[data-ai]');
       if (!b) return;
