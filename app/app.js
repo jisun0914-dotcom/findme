@@ -1133,11 +1133,6 @@
       + '<div class="dsect"><p class="seclabel">등록한 사람</p>'
         + '<span class="who ' + mcOfColor(byColorOf(it)) + '"><i class="wd" aria-hidden="true"></i>' + esc(byNameOf(it)) + '</span>'
       + '</div>'
-      + '<div class="vbar insheet" id="vMoveBar" hidden role="status" aria-live="polite">'
-        + '<i class="vdot" aria-hidden="true"></i>'
-        + '<span class="vtext" id="vMoveText">듣고 있어요…</span>'
-        + '<button type="button" class="vstop" data-vmove-stop="1">그만</button>'
-      + '</div>'
       + '<div class="confirm dconfirm" id="dConfirm" hidden>'
         + '<p>' + delAsk + '</p>'
         + '<div class="row">'
@@ -1147,7 +1142,6 @@
       + '</div>'
       + '<div class="dfoot dfoot2" id="dFoot">'
         + '<button type="button" class="btn ddel" data-del-detail="1" aria-label="이 물건 삭제">삭제</button>'
-        + '<button type="button" class="btn vmovebtn" data-vmove="1"><span class="vb-ico" aria-hidden="true">🎤</span><span class="vb-lbl">위치 옮기기</span></button>'
         + '<button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button>'
       + '</div>';
     return true;
@@ -1175,8 +1169,6 @@
 
   function closeDetail(instant) {
     if (!detailOpen && !instant) return;
-    if (voice.mode === 'move') voiceStop();
-    voiceMoveIds = null;
     detailOpen = false;
     closeSheetEl(detailWrap);
     if (instant) { detailWrap.hidden = true; }
@@ -2078,19 +2070,17 @@
 
   /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
   var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0 };
-  var voiceMoveIds = null;      /* 상세 시트에서 '위치 옮기기'를 누른 물건들 */
 
   function voicePanel(mode) {
     if (mode === 'search') return { btn: $('#fabMic'), bar: $('#vSearchBar'), text: $('#vSearchText') };
     if (mode === 'add') return { btn: $('#voiceAdd'), bar: $('#vAddBar'), text: $('#vAddText') };
-    if (mode === 'move') return { btn: $('.vmovebtn'), bar: $('#vMoveBar'), text: $('#vMoveText') };
     return {};
   }
 
   function voiceUiReset() {
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
     voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = '';
-    ['search', 'add', 'move'].forEach(function (m) {
+    ['search', 'add'].forEach(function (m) {
       var p = voicePanel(m);
       if (p.btn) p.btn.classList.remove('on');
       if (p.bar) p.bar.hidden = true;
@@ -2099,8 +2089,6 @@
     var am = $('#voiceAddMain'), as = $('#voiceAddSub');
     if (am) am.textContent = '말로 등록하기';
     if (as) as.textContent = VOICE_ADD_HINT;
-    var ml = $('.vmovebtn .vb-lbl');
-    if (ml) ml.textContent = '위치 옮기기';
   }
 
   function voiceStop() {
@@ -2131,10 +2119,6 @@
       if (qEl) qEl.blur();
       showAnswer('');
       if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?” · “아이방 서랍에 연필깎이”';
-    } else if (mode === 'move') {
-      var ml = $('.vmovebtn .vb-lbl');
-      if (ml) ml.textContent = '듣고 있어요…';
-      if (panel.text) panel.text.textContent = '듣고 있어요… “거실 서랍으로 옮겼어”';
     }
 
     rec.onresult = function (ev) {
@@ -2170,7 +2154,7 @@
       if (panel.btn && panel.btn.blur) panel.btn.blur();
       if (mode === 'search') voiceSearchDone(text);
       else if (mode === 'add') voiceAddDone(text);
-      else voiceMoveDone(text, voiceMoveIds);
+      else voiceMoveDone(text);
     };
 
     try { rec.start(); }
@@ -2390,37 +2374,31 @@
   }
 
   /* ------------------------------------------------------- 위치 옮기기 (수정) */
-  async function voiceMoveDone(text, targetIds) {
+  async function voiceMoveDone(text) {
     var p = parseVoiceItem(text, rooms);
     if (!p.roomId) {
       showToast('어느 방으로 옮겼는지 말해 주세요. “거실 서랍으로 옮겼어”');
       return;
     }
-    var ids = targetIds || null, label = '';
-    if (!ids) {
-      if (!p.name) { showToast('무슨 물건을 옮겼는지 말해 주세요.'); return; }
-      var n = norm(p.name);
-      var cands = items.filter(function (it) { return norm(it.name) === n; });
-      if (!cands.length) cands = items.filter(function (it) { return norm(it.name).indexOf(n) >= 0; });
-      if (!cands.length) {
-        showToast('‘' + p.name + '’은 아직 등록된 물건이 없어요');
-        return;
-      }
-      var keySet = {};
-      cands.forEach(function (it) { keySet[keyOf(it)] = 1; });
-      if (Object.keys(keySet).length > 1) {
-        var qEl0 = $('#q');
-        if (qEl0) qEl0.value = p.name;
-        setQuery(p.name);
-        showToast('같은 이름이 ' + Object.keys(keySet).length + '곳에 있어요. 옮길 것을 골라 주세요');
-        return;
-      }
-      ids = cands.map(function (it) { return it.id; });
-      label = cands[0].name;
-    } else {
-      var first = findItem(ids[0]);
-      label = (first && first.name) || '물건';
+    if (!p.name) { showToast('무슨 물건을 옮겼는지 말해 주세요.'); return; }
+    var n = norm(p.name);
+    var cands = items.filter(function (it) { return norm(it.name) === n; });
+    if (!cands.length) cands = items.filter(function (it) { return norm(it.name).indexOf(n) >= 0; });
+    if (!cands.length) {
+      showToast('‘' + p.name + '’은 아직 등록된 물건이 없어요');
+      return;
     }
+    var keySet = {};
+    cands.forEach(function (it) { keySet[keyOf(it)] = 1; });
+    if (Object.keys(keySet).length > 1) {
+      var qEl0 = $('#q');
+      if (qEl0) qEl0.value = p.name;
+      setQuery(p.name);
+      showToast('같은 이름이 ' + Object.keys(keySet).length + '곳에 있어요. 옮길 것을 골라 주세요');
+      return;
+    }
+    var ids = cands.map(function (it) { return it.id; });
+    var label = cands[0].name;
 
     var detail = p.detail || '';
     var rm = roomName(p.roomId);
@@ -2441,7 +2419,6 @@
     var cq = $('#clearQ');
     if (cq) cq.hidden = true;
     showAnswer('');
-    voiceMoveIds = null;
     if (detailOpen) closeDetail(true);
     renderHouse();
     render();
@@ -2588,6 +2565,14 @@
 
     var micBtn = $('#fabMic');
     if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
+    /* 좁은 화면에서는 pill 옆에 자리가 없어 안내 문구를 짧게 (360px: 오늘 뭐 잃어버렸어요? · 320px: 물건 이름 검색…) */
+    function syncSearchPlaceholder() {
+      var el = $('#q');
+      if (!el) return;
+      el.placeholder = window.innerWidth <= 340 ? '물건 이름 검색…' : '오늘 뭐 잃어버렸어요?';
+    }
+    syncSearchPlaceholder();
+    window.addEventListener('resize', syncSearchPlaceholder);
     var vStopBtn = $('#vSearchStop');
     if (vStopBtn) vStopBtn.addEventListener('click', voiceStop);
     var vAddStop = $('#vAddStop');
@@ -2830,15 +2815,6 @@
           dy.disabled = true;
           var dpr = deleteGroup(dg);
           if (dpr && dpr.then) dpr.then(function () { dy.disabled = false; }, function () { dy.disabled = false; });
-        }
-        return;
-      }
-      if (e.target.closest('[data-vmove-stop]')) { voiceStop(); return; }
-      if (e.target.closest('[data-vmove]')) {
-        var mg = detailState ? groupByKey(detailState.key) : null;
-        if (mg) {
-          voiceMoveIds = mg.items.map(function (x) { return x.id; });
-          voiceStart('move');
         }
         return;
       }
