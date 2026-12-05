@@ -244,10 +244,11 @@ section.panel{margin-top:18px;min-width:0}
 .qbtn .q-ico{flex:0 0 auto;font-size:14px;line-height:1}
 .qbtn .q-lbl{flex:0 0 auto;line-height:1}
 .qbtn:active{transform:translateY(2px);box-shadow:0 0 0 var(--line-strong)}
-.qbtn.primary{flex:0 0 auto;gap:3px;padding:0 12px;background:var(--accent);border-color:var(--ink);color:#20130E;box-shadow:0 2px 0 var(--ink)}
+.qbtn.on{background:var(--accent-soft);border-color:var(--accent-deep);color:var(--accent-deep);animation:micPulse 1.2s ease-out infinite}
+.qbtn.primary{flex:1 1 0;gap:3px;padding:0 8px;background:var(--accent);border-color:var(--ink);color:#20130E;box-shadow:0 2px 0 var(--ink)}
 .qbtn.primary:active{box-shadow:0 0 0 var(--ink)}
 .qbtn.primary .q-plus{flex:0 0 auto;font-size:15px;line-height:1;margin-top:-1px}
-@media (max-width:345px){.qbtn{padding:0 4px;letter-spacing:-.6px}.qbtn.primary{padding:0 9px}}
+@media (max-width:345px){.qbtn{padding:0 4px;letter-spacing:-.2px}.qbtn.primary{padding:0 4px}}
 
 /* ---------- sheet ---------- */
 .sheetwrap{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
@@ -286,6 +287,11 @@ section.panel{margin-top:18px;min-width:0}
 .photoprev[hidden]{display:none}
 .photoprev img{width:100%;height:100%;object-fit:cover;display:block}
 .photoprev button{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:rgba(36,30,27,.72);color:#fff;font-size:11px;display:grid;place-items:center;line-height:1}
+/* AI 촬영으로 들어와 사진이 준비되면 — 사진 선택·'사진 등록' 라벨은 감춥니다 */
+#sheetForm.aicam .photoLabel,
+#sheetForm.aicam .photobtns{display:none}
+#sheetForm.aicam .photoline{justify-content:flex-start;gap:0}
+#sheetForm.aicam .photoprev{margin:0}
 .sheetfoot{display:flex;gap:10px;margin:6px -18px 0;position:sticky;bottom:0;padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);background:var(--card);border-top:1px solid var(--line)}
 .sheetfoot .btn{flex:1}
 #sheetForm{padding-bottom:0}

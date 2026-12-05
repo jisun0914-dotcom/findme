@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261205-13" />
+<link rel="stylesheet" href="styles.css?v=20261205-14" />
 </head>
 <body>
 
@@ -170,11 +170,11 @@
 
   <div class="searchbar">
     <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
-    <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="물건 이름 쓰거나, 말로 찾기·등록" aria-label="물건 찾기" />
+    <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="물건 이름 쓰거나, 말로 찾기" aria-label="물건 찾기" />
     <button class="clearbtn" id="clearQ" aria-label="검색어 지우기" hidden>✕</button>
     <button type="button" class="micbtn" id="micSearch" aria-label="말로 찾기" title="말로 찾기">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.2" width="6" height="10.6" rx="3"/><path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0"/><path d="M12 17.8v3"/><path d="M8.6 20.8h6.8"/></svg>
-      <span class="mic-lbl">말하기</span>
+      <span class="mic-lbl">말로 찾기</span>
     </button>
   </div>
   <div class="vbar" id="vSearchBar" hidden role="status" aria-live="polite">
@@ -220,14 +220,14 @@
 
 <nav class="qbar" id="qbar" hidden aria-label="빠른 실행">
   <div class="qbar-in">
-    <button type="button" class="qbtn" id="qVoice" aria-label="말로 물건 등록하거나 찾기">
-      <span class="q-ico" aria-hidden="true">🎤</span><span class="q-lbl">말로 등록·찾기</span>
+    <button type="button" class="qbtn" id="qVoice" aria-label="말로 물건 등록하기">
+      <span class="q-ico" aria-hidden="true">🎤</span><span class="q-lbl">말로 등록</span>
     </button>
     <button type="button" class="qbtn" id="qCamera" aria-label="AI 촬영으로 물건 등록">
-      <span class="q-ico" aria-hidden="true">📷</span><span class="q-lbl">AI 촬영</span>
+      <span class="q-ico" aria-hidden="true">📷</span><span class="q-lbl">AI 촬영 등록</span>
     </button>
     <button type="button" class="qbtn primary" id="qAdd" aria-label="물건 직접 추가">
-      <span class="q-plus" aria-hidden="true">＋</span><span class="q-lbl">추가</span>
+      <span class="q-plus" aria-hidden="true">＋</span><span class="q-lbl">일반 등록</span>
     </button>
   </div>
 </nav>
@@ -249,7 +249,7 @@
     </div>
 
     <div class="field">
-      <label>사진 등록 <span class="opt">(선택 · 찍으면 이름도 읽어 드려요)</span></label>
+      <label class="photoLabel">사진 등록 <span class="opt">(선택 · 찍으면 이름도 읽어 드려요)</span></label>
       <div class="photoline">
         <div class="photobtns">
           <label class="photoadd" for="fPhoto">
@@ -257,28 +257,10 @@
             <span class="ph-main">사진 선택</span>
             <span class="ph-sub">앨범에서 고르기</span>
           </label>
-          <label class="photoadd" for="fPhotoCam">
-            <span class="ph-ico" aria-hidden="true">📷</span>
-            <span class="ph-main">AI 촬영</span>
-            <span class="ph-sub">찍으면 바로 읽어요</span>
-          </label>
         </div>
         <input id="fPhoto" type="file" accept="image/*" hidden />
         <input id="fPhotoCam" type="file" accept="image/*" capture="environment" hidden />
         <div class="photoprev" id="photoPrev" hidden><img id="photoImg" alt="물건 사진 미리보기" /><button type="button" id="photoDel" aria-label="사진 빼기">✕</button></div>
-      </div>
-
-      <button type="button" class="voiceadd" id="voiceAdd" aria-label="말로 등록하기">
-        <span class="va-ico" aria-hidden="true">🎤</span>
-        <span class="va-tx">
-          <b class="va-main" id="voiceAddMain">말로 등록하기</b>
-          <span class="va-sub" id="voiceAddSub">“아이방 책상 서랍에 연필깎이 넣었어”</span>
-        </span>
-      </button>
-      <div class="vbar insheet" id="vAddBar" hidden role="status" aria-live="polite">
-        <i class="vdot" aria-hidden="true"></i>
-        <span class="vtext" id="vAddText">듣고 있어요…</span>
-        <button type="button" class="vstop" id="vAddStop">그만</button>
       </div>
 
       <div class="aipanel" id="aiPanel" hidden>
@@ -458,6 +440,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261205-13"></script>
+<script src="app.js?v=20261205-14"></script>
 </body>
 </html>
