@@ -2179,7 +2179,9 @@
 
   /* 마이크 하나로: 옮기기 → 등록 → 찾기 순서로 알아봅니다 */
   function voiceMainDone(text) {
-    if (hasMoveIntent(text)) { voiceMoveDone(text, null); return; }
+    /* "여권 거실 서랍으로" 처럼 '으로/로'로 끝나면 위치를 옮긴 말로 봅니다 */
+    var tail = String(text || '').replace(/[?!.,~\s]+$/, '');
+    if (hasMoveIntent(text) || /(?:으로|로)$/.test(tail)) { voiceMoveDone(text, null); return; }
     if (!isQuestion(text)) {
       var p = parseVoiceItem(text, rooms);
       if (p.name && (p.roomId || p.detail) && p.name.length >= 2) {
