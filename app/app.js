@@ -1306,6 +1306,9 @@
         + '<button type="button" class="dsay" data-say="1" aria-label="위치 읽어 주기" title="위치 읽어 주기">'
           + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.4L12 5.6v12.8L7.4 14.5H4z"/><path d="M15.3 9.2a4.1 4.1 0 0 1 0 5.6"/><path d="M17.9 6.7a8 8 0 0 1 0 10.6"/></svg>'
         + '</button>'
+        + '<button type="button" class="dsh" data-share-detail="1" aria-label="카톡 보내기" title="카톡 보내기">'
+          + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4c-4.9 0-8.9 3.1-8.9 7 0 2.4 1.7 4.6 4.3 5.8l-1 3.4c-.1.5.4.8.8.6l3.9-2.6c.3.1.6.1.9.1 4.9 0 8.9-3.1 8.9-7s-4-7.3-8.9-7.3z"/></svg>'
+        + '</button>'
         + '<span class="spacer"></span>'
         + '<button type="button" class="xbtn" data-close-detail aria-label="닫기">✕</button>'
       + '</div>'
@@ -1328,6 +1331,60 @@
         + '<button type="button" class="btn primary" data-edit="' + esc(g.key) + '" data-edit-item="' + esc(it.id) + '">수정하기</button>'
       + '</div>';
     return true;
+  }
+
+  /* ---- 자세한 위치를 카톡으로 보내기 ---- */
+  function detailShareText(it, g) {
+    var where = roomName(g.room_id);
+    if (g.detail) where += ' · ' + String(g.detail).replace(/\s*\n\s*/g, ' · ').trim();
+    return '📍 [찾아줘] ' + it.name + '\n위치: ' + where;
+  }
+  function detailNow() {
+    if (!detailState) return null;
+    var g = groupByKey(detailState.key);
+    if (!g) return null;
+    var it = null;
+    g.items.forEach(function (x) { if (x.id === detailState.itemId) it = x; });
+    if (!it) it = g.items[0];
+    return it ? { item: it, group: g } : null;
+  }
+  function isShareCancel(err) {
+    var m = (err && (err.name + ' ' + (err.message || err.error || ''))) || '';
+    return /abort|cancel/i.test(m) || (err && err.errorCode === 'ERR_CANCELED');
+  }
+  async function copyDetailShare(text) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+      else fallback();
+    } catch (e) { fallback(); }
+    showToast('위치 안내 문구를 복사했어요. 카톡에 붙여넣어 주세요!');
+  }
+  async function shareItemDetail(item) {
+    var now = detailNow();
+    if (!now) return;
+    var it = item || now.item;
+    var title = '[찾아줘] ' + it.name;
+    var text = detailShareText(it, now.group);
+    /* 1) 설치된 안드로이드 앱 — 네이티브 공유 시트에서 카톡을 바로 고를 수 있다 */
+    var Share = plugin('Share');
+    if (Share && Share.share) {
+      try { await Share.share({ title: title, text: text, dialogTitle: '위치 안내 보내기' }); return; }
+      catch (e) { if (isShareCancel(e)) return; }
+    }
+    /* 2) 모바일 브라우저 공유 API */
+    if (navigator.share) {
+      try { await navigator.share({ title: title, text: text }); return; }
+      catch (e) { if (isShareCancel(e)) return; }
+    }
+    /* 3) 공유를 쓸 수 없는 환경 — 복사해서 카톡에 붙여넣게 안내 */
+    await copyDetailShare(text);
   }
 
   /* ---- 사진 크게 보기 (라이트박스) ---- */
@@ -3157,6 +3214,7 @@
       var z = e.target.closest('[data-zoom]');
       if (z) { openZoom(z.getAttribute('data-zoom'), (z.querySelector('img') || {}).alt || ''); return; }
       if (e.target.closest('[data-say]')) { speakDetail(); return; }
+      if (e.target.closest('[data-share-detail]')) { shareItemDetail(); return; }
       if (e.target.closest('[data-del-detail]')) {
         var dc = $('#dConfirm'), dfo = $('#dFoot');
         if (dc) {
