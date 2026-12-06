@@ -751,12 +751,13 @@
   function roomKind(r){
     if(!r) return 'room';
     var id=String(r.id||''), nm=String(r.name||'');
-    if(id==='living'||/거실/.test(nm)) return 'living';
+    /* 좁은 공간 이름(거실화장실·안방화장실 등)이 '거실'로 먼저 잡히지 않게 욕실·주방·창고·펜트리·현관을 거실보다 먼저 본다 */
+    if(id==='bath'||/화장실|욕실|샤워/.test(nm)) return 'bath';
     if(id==='kitchen'||/주방|부엌/.test(nm)) return 'kitchen';
-    if(id==='entrance'||/현관/.test(nm)) return 'entrance';
-    if(id==='bath'||/화장실|욕실/.test(nm)) return 'bath';
-    if(id==='storage'||/창고|베란다|발코니/.test(nm)) return 'storage';
+    if(id==='storage'||/창고|베란다|발코니|다용도/.test(nm)) return 'storage';
     if(/펜트리|팬트리|식료품/.test(nm)) return 'pantry';
+    if(id==='entrance'||/현관/.test(nm)) return 'entrance';
+    if(id==='living'||/거실/.test(nm)) return 'living';
     return 'room';
   }
   function motifFor(r){
