@@ -1253,6 +1253,7 @@
   function openDetail(key, itemId) {
     detailState = { key: key, itemId: itemId || '' };
     if (!renderDetail()) return;
+    setTimeout(prebuildShareCard, 350);   /* 카톡 버튼 누르는 순간 바로 보낼 수 있게 미리 */
     if (detailOpen) return;
     openSheetEl(detailWrap);
     detailOpen = true;
@@ -1333,7 +1334,7 @@
     return true;
   }
 
-  /* ---- 자세한 위치를 카톡으로 보내기 ---- */
+  /* ---- 자세한 위치를 카톡으로 보내기 (카드 이미지 + 문구) ---- */
   function detailShareText(it, g) {
     var where = roomName(g.room_id);
     if (g.detail) where += ' · ' + String(g.detail).replace(/\s*\n\s*/g, ' · ').trim();
@@ -1352,7 +1353,7 @@
     var m = (err && (err.name + ' ' + (err.message || err.error || ''))) || '';
     return /abort|cancel/i.test(m) || (err && err.errorCode === 'ERR_CANCELED');
   }
-  async function copyDetailShare(text) {
+  async function copyDetailShare(text, quiet) {
     function fallback() {
       var ta = document.createElement('textarea');
       ta.value = text; ta.setAttribute('readonly', '');
@@ -1364,26 +1365,513 @@
       if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
       else fallback();
     } catch (e) { fallback(); }
-    showToast('위치 안내 문구를 복사했어요. 카톡에 붙여넣어 주세요!');
+    if (!quiet) showToast('위치 안내 문구를 복사했어요. 카톡에 붙여넣어 주세요!');
+  }
+
+  /* ---- 상세 화면 그대로 한 장에 담는 공유 카드 (900px 기준 · 2배로 선명하게) ---- */
+  var CARD_W = 900;
+  var CARD_PAD = 64;
+  var CARD_SCALE = 2;
+  var CARD_FONT_D = 'Jua, "Noto Sans KR", "Malgun Gothic", sans-serif';
+  var CARD_FONT_B = '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
+  var CARD = {
+    bg: '#FFFBF4', ink: '#241E1B', sub: '#6E5F53', mute: '#A2907F',
+    line: '#E4D1AE', sage: '#2E6F5B', sageSoft: '#E1F0E9',
+    accent: '#E75F3D', butter: '#FFF3D6', butterLine: '#FFE6B3'
+  };
+  var MEMBER_DOTS = ['#3C8D73', '#4A8BC0', '#8B6FC9', '#D89434', '#D06780', '#88A845'];
+  var cardMeasureCtx = null;
+  var shareCardCache = {};      /* key → { blob, at } */
+  var shareCardPending = {};    /* key → Promise */
+  var detailSharing = false;
+
+  function cardFont(size, kind) {
+    return (kind === 'd' ? '400 ' : '700 ') + size + 'px ' + (kind === 'd' ? CARD_FONT_D : CARD_FONT_B);
+  }
+  function cardCtx() {
+    if (!cardMeasureCtx) {
+      var c = document.createElement('canvas');
+      c.width = 8; c.height = 8;
+      cardMeasureCtx = c.getContext('2d');
+    }
+    return cardMeasureCtx;
+  }
+  function cardRoundRect(ctx, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.arcTo(x + w, y, x + w, y + rr, rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+    ctx.lineTo(x + rr, y + h);
+    ctx.arcTo(x, y + h, x, y + h - rr, rr);
+    ctx.lineTo(x, y + rr);
+    ctx.arcTo(x, y, x + rr, y, rr);
+    ctx.closePath();
+  }
+  /* 긴 한국어도 칸을 넘지 않게 줄바꿈 (띄어쓰기 우선, 한 글자씩) */
+  function cardWrap(ctx, text, maxW, maxLines) {
+    var lines = [];
+    String(text == null ? '' : text).split(/\r?\n/).forEach(function (para) {
+      var words = para.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      if (!words.length) { lines.push(''); return; }
+      var line = '';
+      words.forEach(function (w) {
+        var t = line ? line + ' ' + w : w;
+        if (ctx.measureText(t).width <= maxW) { line = t; return; }
+        if (line) { lines.push(line); line = ''; }
+        var cur = '';
+        for (var i = 0; i < w.length; i++) {
+          var t2 = cur + w.charAt(i);
+          if (cur && ctx.measureText(t2).width > maxW) { lines.push(cur); cur = w.charAt(i); }
+          else cur = t2;
+        }
+        line = cur;
+      });
+      if (line) lines.push(line);
+    });
+    if (maxLines && lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + '…';
+    }
+    return lines.length ? lines : [''];
+  }
+  function cardLayout(it, g, photo) {
+    var ctx = cardCtx();
+    var innerW = CARD_W - CARD_PAD * 2;
+    ctx.font = cardFont(60, 'd');
+    var titleLines = cardWrap(ctx, it && it.name, innerW, 3);
+    var titleH = titleLines.length * 74;
+    var photoH;
+    if (photo && photo.naturalWidth && photo.naturalHeight) {
+      var ar = photo.naturalHeight / photo.naturalWidth;
+      photoH = Math.round(Math.min(560, Math.max(300, innerW * ar)));
+    } else {
+      photoH = 320;
+    }
+    var detailText = g && g.detail ? String(g.detail).replace(/\s*\n\s*/g, ' · ').trim() : '';
+    ctx.font = cardFont(38, 'd');
+    var detailLines = detailText ? cardWrap(ctx, detailText, innerW - 68, 4) : [];
+    var bodyLines = Math.max(1, detailLines.length);
+    var locH = 34 + 30 + 16 + bodyLines * 54 + 30;
+    var titleY = CARD_PAD + 48 + 44;
+    var photoTop = titleY + titleH + 36;
+    var locTop = photoTop + photoH + 34;
+    var footTop = locTop + locH + 40;
+    var height = Math.max(1000, footTop + 40 + CARD_PAD);
+    if (height > 1000) footTop = height - CARD_PAD - 40;
+    return {
+      innerW: innerW, titleLines: titleLines, titleH: titleH,
+      detailText: detailText, detailLines: detailLines,
+      photoH: photoH, locH: locH, locTop: locTop,
+      titleY: titleY, photoTop: photoTop, footTop: footTop, height: height
+    };
+  }
+  function drawCardPhotoBox(ctx, x, y, w, h) {
+    ctx.save();
+    cardRoundRect(ctx, x, y, w, h, 30);
+    ctx.fillStyle = '#F5EDDF';
+    ctx.fill();
+    ctx.restore();
+  }
+  function drawCardPlaceholder(ctx, x, y, w, h, note) {
+    var grd = ctx.createLinearGradient(x, y, x, y + h);
+    grd.addColorStop(0, '#FFF3D6');
+    grd.addColorStop(1, '#FFF9EC');
+    ctx.save();
+    cardRoundRect(ctx, x, y, w, h, 30);
+    ctx.fillStyle = grd;
+    ctx.fill();
+    ctx.clip();
+    /* 액자 아이콘 */
+    var cx = x + w / 2, cy = y + h / 2 - 14;
+    ctx.strokeStyle = 'rgba(46,111,91,.55)';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    cardRoundRect(ctx, cx - 46, cy - 38, 92, 76, 12);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 18, cy - 12, 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 42, cy + 32);
+    ctx.lineTo(cx - 8, cy - 2);
+    ctx.lineTo(cx + 12, cy + 18);
+    ctx.lineTo(cx + 26, cy + 6);
+    ctx.lineTo(cx + 42, cy + 32);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.font = cardFont(25, 'b');
+    ctx.fillStyle = CARD.mute;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(note || '사진을 넣으면 여기에 크게 보여요', x + w / 2, y + h - 46);
+    ctx.restore();
+  }
+  function drawCard(ctx, it, g, photo, L) {
+    var W = CARD_W, P = CARD_PAD, IW = L.innerW;
+    /* 바탕 — 크림 + 위쪽 은은한 버터빛 */
+    ctx.fillStyle = CARD.bg;
+    ctx.fillRect(0, 0, W, L.height);
+    var bg = ctx.createLinearGradient(0, 0, 0, Math.round(L.height * 0.42));
+    bg.addColorStop(0, 'rgba(255,243,214,.85)');
+    bg.addColorStop(1, 'rgba(255,251,244,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, Math.round(L.height * 0.42));
+
+    /* 위쪽 — 방 배지 */
+    var roomText = roomName(g.room_id) || '기타';
+    ctx.save();
+    ctx.font = cardFont(27, 'b');
+    var badgeW = Math.min(IW * 0.66, ctx.measureText(roomText).width + 52);
+    cardRoundRect(ctx, P, CARD_PAD, badgeW, 48, 24);
+    ctx.fillStyle = CARD.sageSoft;
+    ctx.fill();
+    ctx.fillStyle = CARD.sage;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(roomText, P + 26, CARD_PAD + 25, badgeW - 48);
+    ctx.restore();
+
+    /* 위쪽 — 눈 로고 + 찾아줘 */
+    ctx.save();
+    var eyeS = 44, eyeX = W - P - eyeS, eyeY = CARD_PAD + 2;
+    ctx.font = cardFont(30, 'd');
+    ctx.fillStyle = CARD.ink;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('찾아줘', eyeX - 14, eyeY + eyeS / 2);
+    ctx.restore();
+    ctx.save();
+    cardRoundRect(ctx, eyeX, eyeY, eyeS, eyeS, 14);
+    ctx.fillStyle = '#FFF3D6';
+    ctx.fill();
+    ctx.strokeStyle = CARD.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = CARD.ink;
+    ctx.beginPath();
+    ctx.arc(eyeX + eyeS / 2 - 8, eyeY + eyeS / 2, 3.6, 0, Math.PI * 2);
+    ctx.arc(eyeX + eyeS / 2 + 8, eyeY + eyeS / 2, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    /* 물건 이름 */
+    ctx.save();
+    ctx.font = cardFont(60, 'd');
+    ctx.fillStyle = CARD.ink;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    L.titleLines.forEach(function (line, i) {
+      ctx.fillText(line, P, L.titleY + i * 74);
+    });
+    ctx.restore();
+
+    /* 사진 */
+    if (photo) {
+      drawCardPhotoBox(ctx, P, L.photoTop, IW, L.photoH);
+      var iw = photo.naturalWidth, ih = photo.naturalHeight;
+      var s = Math.min(IW / iw, L.photoH / ih);
+      var dw = Math.max(1, Math.round(iw * s)), dh = Math.max(1, Math.round(ih * s));
+      ctx.save();
+      cardRoundRect(ctx, P, L.photoTop, IW, L.photoH, 30);
+      ctx.clip();
+      /* 세로 사진은 양옆이 비므로, 같은 사진을 꽉 채워 흐리게 깔고 그 위에 원본을 놓습니다 */
+      if (iw / ih < IW / L.photoH) {
+        var cs = Math.max(IW / iw, L.photoH / ih);
+        var cw = iw * cs, ch = ih * cs;
+        var canBlur = false;
+        try { canBlur = typeof ctx.filter === 'string'; } catch (e) { canBlur = false; }
+        ctx.globalAlpha = 0.6;
+        if (canBlur) { try { ctx.filter = 'blur(24px)'; } catch (e) {} }
+        ctx.drawImage(photo, P + (IW - cw) / 2, L.photoTop + (L.photoH - ch) / 2, cw, ch);
+        if (canBlur) { try { ctx.filter = 'none'; } catch (e) {} }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(255,251,244,.32)';
+        ctx.fillRect(P, L.photoTop, IW, L.photoH);
+      }
+      ctx.drawImage(photo, P + (IW - dw) / 2, L.photoTop + (L.photoH - dh) / 2, dw, dh);
+      ctx.restore();
+    } else {
+      drawCardPlaceholder(ctx, P, L.photoTop, IW, L.photoH,
+        (g && g.photo_path) ? '사진을 불러오지 못했어요' : '사진을 넣으면 여기에 크게 보여요');
+    }
+    ctx.save();
+    cardRoundRect(ctx, P, L.photoTop, IW, L.photoH, 30);
+    ctx.strokeStyle = CARD.line;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    /* 자세한 위치 박스 */
+    var locX = P, locY = L.locTop, locW = IW;
+    ctx.save();
+    cardRoundRect(ctx, locX, locY, locW, L.locH, 30);
+    var lg = ctx.createLinearGradient(0, locY, 0, locY + L.locH);
+    lg.addColorStop(0, '#FFF3D6');
+    lg.addColorStop(1, '#FFF9EC');
+    ctx.fillStyle = lg;
+    ctx.fill();
+    ctx.strokeStyle = CARD.butterLine;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    /* 핀 아이콘 */
+    var px = locX + 34, py = locY + 40;
+    ctx.fillStyle = CARD.accent;
+    ctx.beginPath();
+    ctx.arc(px, py, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px - 7.5, py + 6);
+    ctx.lineTo(px + 7.5, py + 6);
+    ctx.lineTo(px, py + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFF9EC';
+    ctx.beginPath();
+    ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    /* 제목 */
+    ctx.font = cardFont(32, 'd');
+    ctx.fillStyle = CARD.accent;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('자세한 위치', px + 26, py);
+    /* 본문 */
+    var bodyTop = locY + 34 + 30 + 16;
+    if (L.detailLines.length) {
+      ctx.font = cardFont(38, 'd');
+      ctx.fillStyle = CARD.ink;
+      ctx.textBaseline = 'top';
+      L.detailLines.forEach(function (line, i) {
+        ctx.fillText(line, locX + 34, bodyTop + i * 54);
+      });
+    } else {
+      ctx.font = cardFont(31, 'b');
+      ctx.fillStyle = CARD.mute;
+      ctx.textBaseline = 'top';
+      ctx.fillText('아직 자세한 위치를 안 적었어요', locX + 34, bodyTop + 8);
+    }
+    ctx.restore();
+
+    /* 아래 — 등록한 사람 · 우리 집 물건 지도 */
+    ctx.save();
+    var dotColor = MEMBER_DOTS[Math.max(0, byColorOf(it)) % MEMBER_DOTS.length];
+    ctx.fillStyle = dotColor;
+    ctx.beginPath();
+    ctx.arc(P + 9, L.footTop + 12, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = cardFont(31, 'b');
+    ctx.fillStyle = CARD.sub;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(byNameOf(it), P + 30, L.footTop + 13, IW * 0.55);
+    ctx.font = cardFont(25, 'b');
+    ctx.fillStyle = CARD.mute;
+    ctx.textAlign = 'right';
+    ctx.fillText('찾아줘 · 우리 집 물건 지도', W - P, L.footTop + 13);
+    ctx.restore();
+  }
+  function loadCardImage(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('photo_load')); };
+      img.src = src;
+    });
+  }
+  function cardImageFromBlob(blob) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('photo_decode')); };
+      img.src = url;
+    });
+  }
+  /* 사진은 fetch(CORS) → Blob 으로 받아 캔버스가 오염되지 않게 (실패하면 사진 없이 깔끔하게) */
+  async function loadCardPhoto(src) {
+    if (!src) return null;
+    if (/^data:/i.test(src)) {
+      try { return await cardImageFromBlob(await (await fetch(src)).blob()); } catch (e) { return null; }
+    }
+    try {
+      var res = await fetch(src, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
+      if (res && res.ok) {
+        var blob = await res.blob();
+        if (blob && blob.size) return await cardImageFromBlob(blob);
+      }
+    } catch (e) { /* CORS 가 막힌 저장소 — 아래 crossOrigin 시도로 */ }
+    try { return await loadCardImage(src); } catch (e) { return null; }
+  }
+  function ensureCardFont() {
+    if (!(document.fonts && document.fonts.load)) return Promise.resolve();
+    return Promise.all([
+      document.fonts.load('400 60px Jua', '찾아줘 물건 자세한 위치'),
+      document.fonts.load('700 31px Jua', '찾아줘')
+    ]).catch(function () {}).then(function () {
+      return document.fonts.ready ? document.fonts.ready.catch(function () {}) : null;
+    });
+  }
+  function canvasToBlob(canvas, type, quality) {
+    return new Promise(function (resolve, reject) {
+      function fromDataUrl() {
+        try {
+          var d = canvas.toDataURL(type, quality);
+          var bin = atob(String(d).split(',')[1] || '');
+          var arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          if (!arr.length) { reject(new Error('empty')); return; }
+          resolve(new Blob([arr], { type: type }));
+        } catch (e) { reject(e); }
+      }
+      if (canvas.toBlob) {
+        try {
+          canvas.toBlob(function (b) { if (b && b.size) resolve(b); else reject(new Error('empty')); }, type, quality);
+          return;
+        } catch (e) { /* 아래 dataURL 로 */ }
+      }
+      fromDataUrl();
+    });
+  }
+  function drawCardCanvas(it, g, photo) {
+    var L = cardLayout(it, g, photo);
+    var canvas = document.createElement('canvas');
+    canvas.width = CARD_W * CARD_SCALE;
+    canvas.height = L.height * CARD_SCALE;
+    var ctx = canvas.getContext('2d');
+    ctx.scale(CARD_SCALE, CARD_SCALE);
+    drawCard(ctx, it, g, photo, L);
+    return { canvas: canvas, layout: L };
+  }
+  async function renderDetailShareCard(it, g) {
+    await ensureCardFont();
+    var photo = await loadCardPhoto(g.photo_path ? photoUrl(g.photo_path) : '');
+    var made = drawCardCanvas(it, g, photo);
+    try {
+      return await canvasToBlob(made.canvas, 'image/png');
+    } catch (e) {
+      if (!photo) throw e;
+      /* 사진이 캔버스를 오염시킨 경우 — 사진 빼고 다시 (절대 깨진 파일을 보내지 않음) */
+      var safe = drawCardCanvas(it, g, null);
+      return await canvasToBlob(safe.canvas, 'image/png');
+    }
+  }
+  function shareCardKey(it, g) {
+    return [it.id, it.name, g.room_id, g.detail || '', g.photo_path || ''].join('|');
+  }
+  function safeShareName(name) {
+    var s = String(name || '').replace(/[\\/:*?"<>|\r\n\t]/g, ' ').replace(/\s+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+    return '찾아줘-' + (s || '물건') + '.png';
+  }
+  /* 상세를 열어 둔 동안 미리 만들어 두면, 누르는 순간 바로 공유 시트가 뜬다 */
+  function prebuildShareCard() {
+    var now = detailNow();
+    if (!now) return;
+    var key = shareCardKey(now.item, now.group);
+    if (shareCardCache[key] || shareCardPending[key]) return;
+    shareCardPending[key] = renderDetailShareCard(now.item, now.group).then(function (blob) {
+      shareCardCache[key] = { blob: blob, at: Date.now() };
+      return blob;
+    }).catch(function () { return null; }).then(function (blob) {
+      delete shareCardPending[key];
+      return blob;
+    });
+  }
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var s = String(fr.result || '');
+        var i = s.indexOf(',');
+        resolve(i >= 0 ? s.slice(i + 1) : s);
+      };
+      fr.onerror = function () { reject(fr.error || new Error('read_failed')); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    try { a.click(); } catch (e) {}
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
   }
   async function shareItemDetail(item) {
+    if (detailSharing) return;              /* 두 번 눌러도 공유 시트는 한 번만 */
+    detailSharing = true;
+    try { await shareItemDetailOnce(item); }
+    finally { detailSharing = false; }
+  }
+  async function shareItemDetailOnce(item) {
     var now = detailNow();
     if (!now) return;
     var it = item || now.item;
+    var g = now.group;
     var title = '[찾아줘] ' + it.name;
-    var text = detailShareText(it, now.group);
-    /* 1) 설치된 안드로이드 앱 — 네이티브 공유 시트에서 카톡을 바로 고를 수 있다 */
+    var text = detailShareText(it, g);
+    var key = shareCardKey(it, g);
+    var cached = shareCardCache[key];
+    var blob = cached && Date.now() - cached.at < 3 * 60 * 1000 ? cached.blob : null;
+    if (!blob && shareCardPending[key]) blob = await shareCardPending[key];
+    if (!blob) {
+      showToast('카톡에 보낼 카드 만드는 중…');
+      try {
+        blob = await renderDetailShareCard(it, g);
+        shareCardCache[key] = { blob: blob, at: Date.now() };
+      } catch (e) { blob = null; }
+    }
+    var filename = safeShareName(it.name);
+    var file = null;
+    if (blob) {
+      try { file = new File([blob], filename, { type: blob.type || 'image/png' }); } catch (e) { file = null; }
+    }
+
+    /* 1) 설치된 안드로이드 앱 — 사진 + 문구를 한 번에 (FindmeShare 플러그인) */
+    var Card = plugin('FindmeShare');
+    if (isNative() && Card && Card.shareCard && blob) {
+      try {
+        var b64 = await blobToBase64(blob);
+        await Card.shareCard({ base64: b64, filename: filename, mimeType: blob.type || 'image/png', title: title, text: text, dialogTitle: '위치 안내 보내기' });
+        return;
+      } catch (e) { if (isShareCancel(e)) return; }
+    }
+    /* 2) 예전 빌드의 설치 앱 — 문구만 */
     var Share = plugin('Share');
-    if (Share && Share.share) {
+    if (isNative() && Share && Share.share) {
       try { await Share.share({ title: title, text: text, dialogTitle: '위치 안내 보내기' }); return; }
       catch (e) { if (isShareCancel(e)) return; }
     }
-    /* 2) 모바일 브라우저 공유 API */
+    /* 3) 모바일 브라우저 — 카드 사진까지 함께 */
+    if (file && navigator.share && navigator.canShare) {
+      var can = false;
+      try { can = navigator.canShare({ files: [file] }); } catch (e) { can = false; }
+      if (can) {
+        try { await navigator.share({ files: [file], title: title, text: text }); return; }
+        catch (e) { if (isShareCancel(e)) return; }
+      }
+    }
+    /* 4) 사진 공유가 안 되는 브라우저 — 문구만 */
     if (navigator.share) {
       try { await navigator.share({ title: title, text: text }); return; }
       catch (e) { if (isShareCancel(e)) return; }
     }
-    /* 3) 공유를 쓸 수 없는 환경 — 복사해서 카톡에 붙여넣게 안내 */
+    /* 5) 공유를 아예 쓸 수 없을 때 — 카드 저장 + 문구 복사 */
+    if (blob) {
+      downloadBlob(blob, filename);
+      await copyDetailShare(text, true);
+      showToast('카드 사진을 저장하고 위치 문구를 복사했어요. 카톡에서 사진으로 보내 주세요!');
+      return;
+    }
     await copyDetailShare(text);
   }
 
