@@ -922,7 +922,7 @@
   function houseSig() {
     return JSON.stringify({
       r: rooms.map(function (r) { return [r.id, r.name]; }),
-      i: items.map(function (it) { return [it.id, it.room_id, it.name, it.created_at, byColorOf(it)]; }),
+      i: items.map(function (it) { return [it.id, it.room_id, it.name, it.detail, it.photo_path, it.created_at, byColorOf(it)]; }),
       m: members.map(function (m) { return [m.display_name, m.color_index]; })
     });
   }
