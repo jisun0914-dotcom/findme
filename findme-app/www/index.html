@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261206-02" />
+<link rel="stylesheet" href="styles.css?v=20261206-03" />
 </head>
 <body>
 
@@ -199,15 +199,14 @@
         </div>
         <button type="button" class="mapedit" id="roomEdit" aria-label="방 편집"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5 18.5 9.5"/></svg>방 편집</button>
       </div>
-      <svg class="house" id="houseSvg" viewBox="0 0 340 360" role="group" aria-label="우리 집 지도"></svg>
-    </section>
-
-    <section class="panel" id="roomPanel">
-      <div class="panelhead">
-        <h2 id="roomTitle">안방</h2>
-        <span class="meta" id="roomMeta"></span>
+      <div class="housescene" id="houseScene">
+        <svg class="house htop" id="houseTop" viewBox="0 0 340 136" aria-hidden="true"></svg>
+        <div class="wallbox">
+          <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
+        </div>
+        <svg class="house hyard" id="houseYard" viewBox="0 0 340 58" aria-hidden="true"></svg>
       </div>
-      <div class="itemlist" id="spotList"></div>
+      <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 칩을 <b>꾹 눌러</b> 다른 방으로 옮길 수 있어요</p>
     </section>
 
     <section class="panel" id="searchPanel" hidden>
@@ -439,6 +438,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261206-02"></script>
+<script src="app.js?v=20261206-03"></script>
 </body>
 </html>

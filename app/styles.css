@@ -201,6 +201,51 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
 .house .ln{fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .house .ln.thin{stroke-width:1.1;opacity:.45}
 
+/* ---------- 우리 집 지도: 방 칸 안에 물건 칩 바로 보이기 ---------- */
+/* 하늘·지붕(SVG) → 벽(HTML 방 칸) → 마당(SVG) 순서로 겹쳐 한 채의 집처럼 보이게 합니다. */
+.housescene{position:relative;background:linear-gradient(180deg,var(--sky1),var(--sky2));border-radius:16px;overflow:hidden;touch-action:pan-y}
+.housescene .htop{position:relative;z-index:3;margin-bottom:-7.65%}
+.wallbox{position:relative;z-index:1;width:85.88%;margin:0 auto;background:var(--wall);border:2.5px solid var(--ink);border-radius:0 0 16px 16px;padding:7.65% 2.35% 3.4%}
+.housescene .hyard{position:relative;z-index:4;margin-top:-3.53%}
+.roomgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-items:stretch}
+.roomcell{position:relative;display:flex;flex-direction:column;gap:5px;min-width:0;min-height:60px;padding:26px 7px 15px;background:var(--room);border:1.5px solid var(--line-strong);border-radius:12px;cursor:pointer;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background .18s,border-color .18s,box-shadow .18s}
+.roomcell.wide{grid-column:1 / -1}
+.roomcell:hover{background:var(--butter)}
+.roomcell.sel{background:var(--room-sel);border-color:var(--sage);box-shadow:inset 0 0 0 1px var(--sage)}
+.roomcell.drop-on{background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,122,89,.22);animation:dropGlow .9s ease-in-out infinite}
+@keyframes dropGlow{0%,100%{box-shadow:0 0 0 3px rgba(255,122,89,.22)}50%{box-shadow:0 0 0 5px rgba(255,122,89,.1)}}
+.rchead{position:absolute;left:7px;right:6px;top:3px;display:flex;align-items:center;gap:1px;min-width:0;pointer-events:none}
+.rchead .rk{flex:0 0 auto;width:36px;height:auto;overflow:visible}
+/* 방 칸 안의 작은 가구 아이콘도 집 그림과 같은 색을 씁니다 */
+.rk .fl{fill:var(--butter-deep);stroke:var(--ink);stroke-width:2.4}
+.rk .flc{fill:var(--card);stroke:var(--ink);stroke-width:2.4}
+.rk .fls{fill:var(--sage-soft);stroke:var(--ink);stroke-width:2.4}
+.rk .fla{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2.4}
+.rk .rug{fill:var(--rug)}
+.rk .ln{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rk .ln.thin{stroke-width:1.6;opacity:.5}
+.rcname{font-family:var(--font-d);font-size:12.5px;line-height:1.25;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
+.rcchips{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.rcfloor{position:absolute;left:5px;right:5px;bottom:5px;height:7px;border-radius:6px;background:var(--floor-bed);opacity:.9;pointer-events:none}
+.roomcell.k-living .rcfloor{background:var(--floor-living)}
+.roomcell.k-kitchen .rcfloor{background:var(--floor-kitchen)}
+.roomcell.k-entrance .rcfloor{background:var(--floor-entrance)}
+.roomcell.k-storage .rcfloor{background:var(--floor-storage)}
+.roomcell.k-bath .rcfloor{background:var(--floor-bath)}
+.roomcell.k-pantry .rcfloor{background:var(--floor-pantry)}
+.mchip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;max-width:100%;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:700;line-height:1.25;background:var(--mbg,var(--sage-soft));color:var(--mfg,var(--ink));word-break:break-all;letter-spacing:-.2px;box-shadow:0 1px 0 rgba(36,30,27,.07);transition:transform .12s,box-shadow .15s,opacity .12s;touch-action:manipulation}
+.mchip:active{transform:scale(.94)}
+.mchip.srconce{opacity:.22}
+.rcadd{font-size:10.5px;font-weight:700;color:var(--ink-mute);border:1.5px dashed var(--line-strong);border-radius:999px;padding:2px 8px;background:transparent;letter-spacing:-.2px}
+.rcadd:active{background:var(--bg2)}
+.mghost{position:fixed;left:0;top:0;z-index:120;pointer-events:none;transform:scale(1.1) rotate(-2deg);box-shadow:0 12px 24px rgba(36,30,27,.3);opacity:.97}
+.mghost.back{transition:left .18s ease,top .18s ease,transform .18s ease;transform:none;opacity:.9}
+body.chdnd{-webkit-user-select:none;user-select:none}
+body.chdnd *{cursor:grabbing}
+.maphint{margin:9px 4px 3px;text-align:center;font-size:10.5px;color:var(--ink-mute);letter-spacing:-.2px}
+.maphint b{color:var(--accent-deep);font-weight:800}
+.rcempty{padding:14px 6px;text-align:center;font-size:11.5px;color:var(--ink-mute)}
+
 /* ---------- panels ---------- */
 section.panel{margin-top:18px;min-width:0}
 .panelhead{display:flex;align-items:center;gap:8px;padding:0 4px 10px;flex-wrap:wrap}
