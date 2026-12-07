@@ -22,7 +22,7 @@ window.FINDME_CONFIG = {
   AI_FUNCTION: "identify-findme-item",
 
   // 앱 정보
-  APP_VERSION: "1.0.0",
+  APP_VERSION: "0.1.8",
   APP_ID: "kr.findme.app",
 
   // 안드로이드 구글 로그인 결과를 돌려받는 딥링크
