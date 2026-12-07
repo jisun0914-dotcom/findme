@@ -70,6 +70,12 @@
   var realtimeChannel = null;
   var reloadTimer = null;
   var initialised = false;
+  /* 마당 멍멍이 말풍선 — 집 하나에 한 줄 */
+  var pupLine = null;        // { text, by, by_name, at }
+  var pupLines = [];         // house_notices.lines 마지막으로 읽은 배열 (다른 줄 보존용)
+  var pupReady = true;       // 서버 표를 쓸 수 있는지 (아니면 이 기기에만)
+  var pupOpen = false;
+  var pupTimer = null;
 
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
@@ -193,6 +199,7 @@
     photoUrls = {};
     selected = '';
     q = ''; qRaw = '';
+    pupLine = null; pupLines = []; pupReady = true;
     try {
       await loadHouseData();
     } catch (e) {
@@ -206,8 +213,11 @@
     $('#hpName').textContent = house.name;
     renderHousePill();
     renderHouse();
+    renderPup();
     render();
     startRealtime();
+    try { await loadPup(); } catch (e) {}
+    startPupWatch();
   }
 
   /* ------------------------------------------------------- 실시간 (가족 동기화) */
@@ -220,6 +230,7 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'findme_items', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'house_rooms', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'house_members', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })   /* 가족이 새로 들어오면 칩도 새로 */
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'house_notices', filter: 'house_id=eq.' + house.id }, function () { loadPup(); })   /* 멍멍이 말풍선 한 줄 */
         .on('postgres_changes', { event: '*', schema: 'public', table: 'house_members', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
         .subscribe(function (status) {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -902,10 +913,196 @@
     [[62,54],[38,96],[76,126],[150,138],[206,120],[300,118],[324,140],[104,88]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
-    /* 강아지 — 현관 앞에 앉아 꼬리를 살랑살랑 */
-    out.push(pupArt(196, 124, 1.8));
+    /* 강아지 — 현관 앞에 앉아 꼬리를 살랑살랑 (누르면 가족 한마디를 남기는 시트가 열립니다) */
+    out.push('<g class="pup-tap" data-pup="1">' + pupArt(196, 124, 1.8) + '</g>');
     return out.join('');
   }
+  /* ================================================== 마당 멍멍이 한 줄 말풍선
+     · 마당 강아지 옆 말풍선에 가족이 남긴 한 줄만 띄웁니다.
+     · 저장은 이미 있는 house_notices 표를 그대로 씁니다 (새 SQL 없음):
+       lines 배열 안 { kind:'pup_line', text, by, by_name, at } 한 줄.
+       예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다.
+     · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
+  var PUP_DEFAULT = '가족에게 한마디 남겨 보세요';
+  var PUP_MAX = 40;
+
+  function pupStoreKey() { return 'findme_pupline_' + (house ? house.id : 'none'); }
+  function pupTxt() { return (pupLine && pupLine.text) ? String(pupLine.text) : ''; }
+
+  function readLocalPup() {
+    try {
+      var raw = localStorage.getItem(pupStoreKey());
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return (o && typeof o.text === 'string' && o.text) ? o : null;
+    } catch (e) { return null; }
+  }
+
+  function renderPup() {
+    var btn = $('#pupNote'), tx = $('#pupNoteText');
+    if (!btn || !tx) return;
+    var t = pupTxt();
+    tx.textContent = t || PUP_DEFAULT;
+    btn.classList.toggle('empty', !t);
+    btn.setAttribute('aria-label', t
+      ? '멍멍이 말풍선 · ' + t + ' · 눌러서 고치기'
+      : '멍멍이 말풍선 · 가족에게 한마디 남기기');
+  }
+
+  /* ---- 읽기: 서버(house_notices) → 없으면 이 기기 ---- */
+  async function loadPup() {
+    if (!house) return;
+    var hid = house.id;
+    if (!sb) { pupLine = readLocalPup(); renderPup(); return; }
+    var res = null;
+    try {
+      res = await sb.from('house_notices')
+        .select('house_id, lines, updated_at')
+        .eq('house_id', hid)
+        .maybeSingle();
+    } catch (e) { res = { error: e }; }
+    if (!house || house.id !== hid) return;
+
+    var emsg = (res && res.error) ? String(res.error.message || res.error || '') : '';
+    if (emsg) {
+      if (/house_notices|PGRST205|schema cache|does not exist|relation/i.test(emsg)) {
+        pupReady = false;
+        var lc = readLocalPup();
+        pupLine = lc ? { text: lc.text, by: lc.by || null, by_name: lc.by_name || '', at: lc.at || '' } : null;
+        renderPup();
+      }
+      return;   /* 네트워크 등 — 지금 보이는 한 줄을 그대로 둡니다 */
+    }
+
+    pupReady = true;
+    var row = res && res.data;
+    pupLines = (row && Array.isArray(row.lines)) ? row.lines : [];
+    var found = null;
+    for (var i = 0; i < pupLines.length; i++) {
+      if (pupLines[i] && pupLines[i].kind === 'pup_line') { found = pupLines[i]; break; }
+    }
+    pupLine = (found && found.text) ? { text: String(found.text), by: found.by || null, by_name: found.by_name || '', at: found.at || '' } : null;
+    renderPup();
+  }
+
+  /* ---- 저장: 다른 줄은 그대로 두고 pup_line 한 줄만 갈아 끼웁니다 ---- */
+  async function savePup(text) {
+    if (!house) return 'error';
+    var at = new Date().toISOString();
+    var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    var line = text ? { kind: 'pup_line', text: text, by: user ? user.id : null, by_name: byName, at: at } : null;
+
+    function applyLocal() {
+      pupLine = line ? { text: text, by: line.by, by_name: byName, at: at } : null;
+      try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine || { text: '' })); } catch (e) {}
+      renderPup();
+    }
+
+    if (!sb) { applyLocal(); return 'local'; }
+
+    /* 다른 가족이 그새 고쳤을 수 있으니 쓰기 직전에 한 번 더 읽어 합칩니다 */
+    try {
+      var cur = await sb.from('house_notices').select('lines').eq('house_id', house.id).maybeSingle();
+      if (cur && !cur.error && cur.data && Array.isArray(cur.data.lines)) pupLines = cur.data.lines;
+    } catch (e) { /* 아래에서 지금 가진 줄로 시도 */ }
+
+    var next = (pupLines || []).filter(function (l) { return !(l && l.kind === 'pup_line'); });
+    if (line) next.push(line);
+
+    try {
+      var res = await sb.from('house_notices').upsert({
+        house_id: house.id,
+        lines: next,
+        updated_by: user ? user.id : null,
+        updated_by_name: byName,
+        updated_at: at
+      }, { onConflict: 'house_id' }).select('house_id, lines').single();
+      if (res && res.error) throw res.error;
+      pupReady = true;
+      pupLines = next;
+      pupLine = line ? { text: text, by: line.by, by_name: byName, at: at } : null;
+      try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine || { text: '' })); } catch (e) {}
+      renderPup();
+      return 'saved';
+    } catch (e) {
+      var msg = String((e && (e.message || e.details)) || e || '');
+      if (/house_notices|PGRST205|schema cache|does not exist|relation/i.test(msg)) {
+        pupReady = false;
+        applyLocal();
+        return 'local';
+      }
+      return 'error';
+    }
+  }
+
+  /* ---- 시트 ---- */
+  function paintPupSheet() {
+    var inp = $('#pupInput'), cnt = $('#pupCount'), del = $('#pupClear'), note = $('#pupLocalNote');
+    if (!inp) return;
+    inp.value = pupTxt();
+    if (cnt) cnt.textContent = String(inp.value.length);
+    if (del) del.hidden = !pupTxt();
+    if (note) note.hidden = pupReady;
+  }
+
+  function openPupSheet() {
+    if (!house) return;
+    pupOpen = true;
+    paintPupSheet();
+    openSheetEl($('#pupWrap'));
+    setTimeout(function () {
+      var inp = $('#pupInput');
+      if (!inp) return;
+      try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+    }, 340);
+  }
+
+  function closePupSheet() {
+    pupOpen = false;
+    closeSheetEl($('#pupWrap'));
+  }
+
+  async function submitPup() {
+    var inp = $('#pupInput');
+    var v = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim().slice(0, PUP_MAX);
+    if (!v) { showToast('가족에게 남길 한마디를 적어 주세요'); if (inp) inp.focus(); return; }
+    var saveBtn = $('#pupSave');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      var st = await savePup(v);
+      if (st === 'error') { showToast('한마디를 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
+      closePupSheet();
+      showToast(st === 'local' ? '이 기기에 한마디를 남겼어요' : '가족에게 한마디를 남겼어요 🐾');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  async function clearPup() {
+    var del = $('#pupClear');
+    if (del) del.disabled = true;
+    try {
+      var st = await savePup('');
+      if (st === 'error') { showToast('지우지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
+      closePupSheet();
+      showToast('말풍선을 비웠어요');
+    } finally {
+      if (del) del.disabled = false;
+    }
+  }
+
+  /* ---- 가족 폰과 바로 맞추기 (Realtime + 20초 한 번) ---- */
+  function startPupWatch() {
+    stopPupWatch();
+    pupTimer = setInterval(function () {
+      if (document.hidden) return;
+      loadPup();
+    }, 20000);
+  }
+  function stopPupWatch() {
+    if (pupTimer) { clearInterval(pupTimer); pupTimer = null; }
+  }
+
   /* 방 칸 하나 = 방 이름 + 작은 방 아이콘 + 그 방 물건 칩 (칩은 끌어서 다른 방으로 옮길 수 있어요) */
   function roomTile(r, i, n){
     var list = itemsInRoom(r.id).slice().sort(byCreated);
@@ -1273,13 +1470,13 @@
     }, 300);
   }
   function closeAllSheets() {
-    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap'].forEach(function (s) {
+    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap', '#pupWrap'].forEach(function (s) {
       var el = $(s);
       if (el) { el.classList.remove('open'); el.hidden = true; }
     });
     openCount = 0;
     document.body.classList.remove('lock');
-    sheetOpen = detailOpen = famOpen = roomOpen = setOpen = false;
+    sheetOpen = detailOpen = famOpen = roomOpen = setOpen = pupOpen = false;
   }
 
   /* ============================================================ 자세한 위치 */
@@ -3538,6 +3735,27 @@
 
     var fab = $('#fab');
     if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
+    /* 마당 멍멍이 말풍선 — 누르면 한 줄 쓰기 */
+    var pupBtn = $('#pupNote');
+    if (pupBtn) pupBtn.addEventListener('click', openPupSheet);
+    var pupForm = $('#pupForm');
+    if (pupForm) pupForm.addEventListener('submit', function (e) { e.preventDefault(); submitPup(); });
+    var pupClearBtn = $('#pupClear');
+    if (pupClearBtn) pupClearBtn.addEventListener('click', function () { clearPup(); });
+    var pupInp = $('#pupInput');
+    if (pupInp) {
+      pupInp.addEventListener('input', function () {
+        var c = $('#pupCount');
+        if (c) c.textContent = String(pupInp.value.length);
+      });
+      pupInp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); submitPup(); }
+      });
+    }
+    /* 앱으로 돌아오면 가족이 남긴 한 줄을 다시 받아요 */
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && house) loadPup();
+    });
     $('#housePill').addEventListener('click', openFam);
     $('#roomEdit').addEventListener('click', openRoomSheet);
     $('#loadErrRetry').addEventListener('click', async function () {
@@ -3785,6 +4003,9 @@
       var addq = e.target.closest('[data-add-q]');
       if (addq) { openSheetNew(selected, qRaw); return; }
       if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
+      if (e.target.closest('[data-close-pup]')) { closePupSheet(); return; }
+      var pupHit = e.target.closest('[data-pup]');
+      if (pupHit) { openPupSheet(); return; }
       if (e.target.closest('[data-close]')) { closeSheet(); return; }
       if (e.target.closest('[data-close-fam]')) { closeFam(); return; }
       if (e.target.closest('[data-close-room]')) { closeRoomSheet(); return; }
@@ -3796,6 +4017,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (zoomOpen) closeZoom();
+      else if (pupOpen) closePupSheet();
       else if (setOpen) closeSettings();
       else if (detailOpen) closeDetail();
       else if (roomOpen) closeRoomSheet();
