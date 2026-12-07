@@ -461,6 +461,8 @@ section.panel{margin-top:18px;min-width:0}
   section.panel{margin-top:0}
   body.searching main{display:block}
   body.searching section.panel{max-width:640px}
+  /* 넓은 화면에서는 왼쪽 지도 폭에 맞춰 놓기 (버튼이 화면 끝까지 늘어나지 않게) */
+  .actrow{max-width:420px}
   body{padding-bottom:0}
   .sheet{border-radius:26px;border-bottom:2px solid var(--ink);margin-bottom:6vh;max-height:86vh}
   .sheetwrap{align-items:center}
