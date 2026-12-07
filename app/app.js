@@ -248,6 +248,7 @@
         .channel('findme-house-' + house.id)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'findme_items', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'house_rooms', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'house_members', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })   /* 가족이 새로 들어오면 칩도 새로 */
         .on('postgres_changes', { event: '*', schema: 'public', table: 'house_members', filter: 'house_id=eq.' + house.id }, function () { queueReload(); })
         .subscribe(function (status) {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
