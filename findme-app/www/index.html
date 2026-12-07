@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-02" />
+<link rel="stylesheet" href="styles.css?v=20261207-03" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -185,15 +185,12 @@
     </button>
   </header>
 
-  <div class="searchrow">
-    <div class="searchbar">
-      <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
-      <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="물건 이름 검색…" aria-label="물건 찾기" />
-      <button class="clearbtn" id="clearQ" aria-label="검색어 지우기" hidden>✕</button>
-    </div>
+  <div class="actrow">
+    <button type="button" class="addfab" id="fab" aria-label="물건 등록">
+      <span class="plus" aria-hidden="true">＋</span> 물건 등록
+    </button>
     <button type="button" class="fabmic" id="fabMic" aria-label="말로 물건 등록·찾기·옮기기" title="말로 등록·찾기·옮기기">
       <span class="fm-ico" aria-hidden="true">🎤</span>
-      <span class="fm-lbl">등록·찾기·옮기기</span>
     </button>
   </div>
   <div class="vbar" id="vSearchBar" hidden role="status" aria-live="polite">
@@ -240,17 +237,13 @@
       <div class="panelhead">
         <h2 id="searchTitle">찾는 중</h2>
         <span class="meta" id="searchMeta"></span>
+        <button type="button" class="schback" id="searchClose" aria-label="지도로 돌아가기"><span aria-hidden="true">✕</span> 지도로</button>
       </div>
       <div class="itemlist" id="searchList"></div>
     </section>
   </main>
 </div>
 
-<div class="fabs" id="fabBar" hidden>
-  <button type="button" class="fab" id="fab" aria-label="물건 등록">
-    <span class="plus" aria-hidden="true">＋</span> 물건 등록
-  </button>
-</div>
 <div class="loaderr" id="loadErr" hidden>
   <span><b>가족과 연결이 잠깐 끊겼어요.</b><br /><span id="loadErrMsg"></span></span>
   <button type="button" id="loadErrRetry">다시</button>
@@ -489,6 +482,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-02"></script>
+<script src="app.js?v=20261207-03"></script>
 </body>
 </html>

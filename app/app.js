@@ -455,7 +455,6 @@
   function show(sel) {
     hideScreens();
     $('#appShell').hidden = true;
-    $('#fabBar').hidden = true;
     $(sel).hidden = false;
   }
   function showAuth() {
@@ -496,7 +495,6 @@
     }
     hideScreens();
     $('#appShell').hidden = false;
-    $('#fabBar').hidden = false;
     await openHouse(houses[0].id);
     startEyes();
   }
@@ -613,7 +611,6 @@
     var id = row.id || houses[houses.length - 1].id;
     hideScreens();
     $('#appShell').hidden = false;
-    $('#fabBar').hidden = false;
     await openHouse(id);
     startEyes();
     showToast('우리 집을 만들었어요');
@@ -628,7 +625,6 @@
     var id = row.id || houses[houses.length - 1].id;
     hideScreens();
     $('#appShell').hidden = false;
-    $('#fabBar').hidden = false;
     await openHouse(id);
     startEyes();
     showToast('가족과 같은 집에 들어왔어요');
@@ -2180,7 +2176,8 @@
 
       await loadHouseData();
       selected = room;
-      $('#q').value = ''; q = ''; qRaw = ''; $('#clearQ').hidden = true;
+      var qElS = $('#q'); if (qElS) qElS.value = '';
+      q = ''; qRaw = ''; var cqS = $('#clearQ'); if (cqS) cqS.hidden = true;
       renderHouse();
       render();
       closeSheet();
@@ -3422,7 +3419,7 @@
   function setQuery(v) {
     q = norm(v);
     qRaw = String(v || '').replace(/^\s+|\s+$/g, '');
-    $('#clearQ').hidden = !String(v || '').length;
+    var cq = $('#clearQ'); if (cq) cq.hidden = !String(v || '').length;
     render();
   }
 
@@ -3508,28 +3505,22 @@
 
     var micBtn = $('#fabMic');
     if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
-    /* 검색창이 마이크 pill 옆에서 좁아지면 안내 문구를 짧게 (370px 미만: 물건 이름 검색… · 이상: 오늘 뭐 잃어버렸어요?) */
-    function syncSearchPlaceholder() {
-      var el = $('#q');
-      if (!el) return;
-      el.placeholder = window.innerWidth >= 370 ? '오늘 뭐 잃어버렸어요?' : '물건 이름 검색…';
-    }
-    syncSearchPlaceholder();
-    window.addEventListener('resize', syncSearchPlaceholder);
     var vStopBtn = $('#vSearchStop');
     if (vStopBtn) vStopBtn.addEventListener('click', voiceStop);
     var vAddStop = $('#vAddStop');
     if (vAddStop) vAddStop.addEventListener('click', voiceStop);
 
+    /* 검색은 말로만 합니다(입력창은 화면에서 뺐어요). 음성 결과는 그대로 아래 목록에 떠요. */
     var qEl = $('#q');
-    qEl.addEventListener('input', function () {
+    /* 말로 찾은 결과를 닫고 지도로 돌아가기 */
+    var schClose = $('#searchClose');
+    if (schClose) schClose.addEventListener('click', function () {
+      if (qEl) qEl.value = '';
+      q = ''; qRaw = '';
+      var cqc = $('#clearQ'); if (cqc) cqc.hidden = true;
       showAnswer('');
-      setQuery(qEl.value);
-      if (qEl.value.trim().length && items.some(function (it) { return itemMatches(it, q); })) happy();
+      render();
     });
-    qEl.addEventListener('focus', function () { focusing = true; if (badge) badge.classList.add('focus'); look(-2.5, -3.5); });
-    qEl.addEventListener('blur', function () { focusing = false; if (badge) badge.classList.remove('focus'); scheduleWander(); });
-    $('#clearQ').addEventListener('click', function () { qEl.value = ''; showAnswer(''); setQuery(''); qEl.focus(); });
 
     /* 방 칸을 누르면 그 방이 ‘등록할 방’으로 골라집니다 (＋ 물건 등록의 기본 방) */
     var roomGrid = $('#roomGrid');
@@ -3539,7 +3530,11 @@
         if (e.target.closest('.mchip') || e.target.closest('.rcadd')) return; /* 칩·＋ 물건은 각자 처리 */
         var c = e.target.closest('.roomcell');
         if (!c) return;
-        if (qEl.value) { qEl.value = ''; q = ''; qRaw = ''; $('#clearQ').hidden = true; showAnswer(''); }
+        if (qEl && qEl.value) {
+          qEl.value = ''; q = ''; qRaw = '';
+          var cqR = $('#clearQ'); if (cqR) cqR.hidden = true;
+          showAnswer('');
+        }
         selected = c.getAttribute('data-room');
         render();
         var snm = roomName(selected);

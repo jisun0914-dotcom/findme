@@ -69,7 +69,7 @@ body.lock{overflow:hidden}
 button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 input{font-family:inherit}
 h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px}
-.app{max-width:1040px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 112px)}
+.app{max-width:1040px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 22px)}
 
 /* ---------- header ---------- */
 .top{display:flex;align-items:center;gap:13px;margin-bottom:14px}
@@ -112,16 +112,8 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
   .brand p{display:none}
 }
 
-/* ---------- search ---------- */
-.searchrow{display:flex;align-items:stretch;gap:8px}
-.searchbar{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:0 6px 0 14px;box-shadow:0 3px 0 var(--line-strong);transition:box-shadow .18s,border-color .18s}
-.searchbar:focus-within{box-shadow:0 3px 0 var(--accent);border-color:var(--ink)}
-.searchbar svg.mag{width:19px;height:19px;flex:0 0 auto;fill:none;stroke:var(--ink-sub);stroke-width:2.2;stroke-linecap:round}
-.searchbar input{flex:1;min-width:0;border:0;background:none;outline:none;padding:14px 0;font-size:14.5px;color:var(--ink);-webkit-appearance:none;appearance:none}
-.searchbar input::placeholder{color:var(--ink-mute);font-size:12.5px;letter-spacing:-.3px}
-.searchbar input::-webkit-search-cancel-button{-webkit-appearance:none}
-.clearbtn{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--bg2);color:var(--ink-sub);font-size:13px;display:grid;place-items:center;line-height:1}
-.clearbtn[hidden]{display:none}
+/* ---------- 위쪽 액션 줄 (＋ 물건 등록 · 🎤) — 검색 입력창은 뺐습니다 ---------- */
+.actrow{display:flex;align-items:stretch;gap:8px}
 
 /* ---------- map ---------- */
 .mapcard{margin-top:16px;background:var(--card);border:2px solid var(--ink);border-radius:26px;padding:14px 12px 8px;box-shadow:0 4px 0 var(--line-strong);position:relative;overflow:hidden}
@@ -283,27 +275,23 @@ section.panel{margin-top:18px;min-width:0}
 .btn.primary:active{box-shadow:0 1px 0 var(--ink)}
 .btn.ghost{background:var(--card)}
 
-/* ---------- floating action area (＋ 물건 등록 · 🎤 등록·찾기·옮기기) ---------- */
-.fabs{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:40;display:flex;align-items:center;justify-content:flex-end;gap:8px;max-width:calc(100vw - 24px)}
-.fabs[hidden]{display:none}
-.fab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-family:var(--font-d);font-size:clamp(13.5px,4vw,15px);line-height:1;padding:14px 18px;border-radius:999px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 4px 0 var(--ink);white-space:nowrap;transition:transform .14s,box-shadow .14s}
-.fab:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
-.fab .plus{font-size:17px;line-height:1;margin-top:-1px}
-/* 검색창 옆에 따로 선 말로 등록·찾기·옮기기 pill */
-.searchrow .fabmic{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;font-family:var(--font-d);font-size:12.5px;font-weight:800;line-height:1;padding:0 13px 0 11px;border-radius:18px;background:var(--butter);color:var(--ink);border:2px solid var(--accent-deep);box-shadow:0 3px 0 var(--line-strong);white-space:nowrap;letter-spacing:-.4px;transition:transform .12s,box-shadow .12s,background .15s,border-color .15s}
-.searchrow .fabmic .fm-ico{font-size:13px;line-height:1;flex:0 0 auto}
-.searchrow .fabmic .fm-lbl{flex:0 0 auto}
-.searchrow .fabmic:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-strong);background:var(--accent-soft)}
-.searchrow .fabmic.on{background:var(--accent-soft);border-color:var(--accent);animation:micPulse 1.2s ease-out infinite}
+/* ---------- 위쪽 액션 줄: ＋ 물건 등록(넓게) · 🎤 아이콘만 ---------- */
+.actrow .addfab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;align-items:center;justify-content:center;gap:5px;flex:1 1 auto;min-width:0;font-family:var(--font-d);font-size:clamp(14px,4vw,15.5px);line-height:1;padding:14px 14px;border-radius:18px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);white-space:nowrap;letter-spacing:-.3px;transition:transform .12s,box-shadow .12s}
+.actrow .addfab:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.actrow .addfab .plus{font-size:17px;line-height:1;margin-top:-1px}
+/* 말로 등록·찾기·옮기기 — 아이콘만 */
+.actrow .fabmic{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:52px;padding:0;font-family:var(--font-d);font-size:21px;line-height:1;border-radius:18px;background:var(--butter);color:var(--ink);border:2px solid var(--accent-deep);box-shadow:0 3px 0 var(--line-strong);transition:transform .12s,box-shadow .12s,background .15s,border-color .15s}
+.actrow .fabmic .fm-ico{font-size:21px;line-height:1}
+.actrow .fabmic:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-strong);background:var(--accent-soft)}
+.actrow .fabmic.on{background:var(--accent-soft);border-color:var(--accent);animation:micPulse 1.2s ease-out infinite}
+/* 검색 결과를 닫고 지도로 */
+.schback{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto;padding:6px 11px;border-radius:999px;border:1.5px solid var(--line-strong);background:var(--card);font-family:var(--font-d);font-size:11.5px;line-height:1;color:var(--ink-sub);box-shadow:0 2px 0 var(--line-strong);white-space:nowrap}
+.schback:active{transform:translateY(1px);box-shadow:0 1px 0 var(--line-strong)}
 @media (max-width:345px){
-  .fabs{right:10px;gap:6px}
-  .fab{padding:13px 14px}
-  .searchrow{gap:6px}
-  .searchbar{gap:6px;padding:0 5px 0 12px}
-  .searchbar input::placeholder{font-size:12px;letter-spacing:-.4px}
-  .searchrow .fabmic{font-size:11px;padding:0 9px 0 8px;gap:3px;letter-spacing:-.6px}
-  .searchrow .fabmic .fm-ico{font-size:11.5px}
-  .clearbtn{width:22px;height:22px;font-size:12px}
+  .actrow{gap:6px}
+  .actrow .addfab{font-size:14px;padding:13px 10px}
+  .actrow .fabmic{width:46px;font-size:19px}
+  .actrow .fabmic .fm-ico{font-size:19px}
 }
 
 /* ---------- sheet ---------- */
@@ -467,14 +455,12 @@ section.panel{margin-top:18px;min-width:0}
 
 /* ---------- wide ---------- */
 @media (min-width:900px){
-  .app{padding-bottom:112px}
+  .app{padding-bottom:26px}
   main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:26px;align-items:start;margin-top:18px}
   .mapcard{margin-top:0;position:sticky;top:20px}
   section.panel{margin-top:0}
   body.searching main{display:block}
   body.searching section.panel{max-width:640px}
-  /* 넓은 화면에서는 본문 폭에 맞춰 오른쪽에 */
-  .fabs{right:max(16px,calc(50vw - 500px));bottom:20px}
   body{padding-bottom:0}
   .sheet{border-radius:26px;border-bottom:2px solid var(--ink);margin-bottom:6vh;max-height:86vh}
   .sheetwrap{align-items:center}
