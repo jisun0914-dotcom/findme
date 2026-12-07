@@ -22,6 +22,9 @@
 <meta name="twitter:title" content="찾아줘 — 우리 집 물건 지도" />
 <meta name="twitter:description" content="“엄마, 이거 어딨어?” 우리 집 물건 지도. 사진 한 장으로 등록하고, 말로 바로 찾고, 가족과 같은 지도를 봐요." />
 <meta name="twitter:image" content="https://jisun0914-dotcom.github.io/findme/og-image.png" />
+<!-- 링크 미리보기(OG)는 위 태그로만 쓰고, 사람이 누르면 바로 웹앱으로 보냅니다. -->
+<script>window.location.replace('./app/' + window.location.search + window.location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0;url=./app/" /></noscript>
 
 <style>
 :root{
@@ -88,6 +91,8 @@ code{background:var(--bg2);padding:1px 5px;border-radius:5px;font-size:14px}
   border-radius:14px;padding:13px 20px;font-weight:800;text-decoration:none;box-shadow:0 4px 0 var(--ink);font-size:15px}
 .btn.ghost{background:var(--card);color:var(--ink)}
 .btnrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.app-jump{background:var(--ink);color:var(--butter);padding:10px 16px;text-align:center;font-size:13px;font-weight:600;letter-spacing:-.1px}
+.app-jump a{color:#FFE6B3;text-decoration:underline;text-underline-offset:2px;margin-left:4px}
 .foot{margin-top:26px;font-size:13px;color:var(--mute);text-align:center;line-height:1.9}
 .foot a{color:var(--sub);text-decoration:none}
 hr{border:0;border-top:1.5px solid var(--line);margin:30px 0}
@@ -99,6 +104,7 @@ hr{border:0;border-top:1.5px solid var(--line);margin:30px 0}
 </style>
 </head>
 <body>
+<div class="app-jump" role="status"><span>앱으로 이동 중…</span> <a href="./app/">여기서 열기</a></div>
 <header class="top">
   <div class="inner">
     <div class="badge"><svg viewBox="0 0 132 78" aria-hidden="true" class="eyes">
