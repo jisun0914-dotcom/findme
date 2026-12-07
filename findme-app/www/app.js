@@ -71,34 +71,6 @@
   var reloadTimer = null;
   var initialised = false;
 
-  /* 받는 사람에게 남기는 쪽지 (house_notices) — 집 하나에 한 벌
-     lines 배열 안 줄마다 role 에 받는 사람(user_id) 또는 'all'(가족 전체)을 적습니다. */
-  var notices = { lines: [], updated_at: '', updated_by_name: '' };  // 지금 집의 쪽지
-  var noticesReady = true;   // house_notices 표가 있는지 (없으면 이 기기에만 저장)
-  var noticeChannel = null;
-  var noticeTimer = null;
-  var noticeOpen = false;    // 고치기 시트가 열려 있는지
-  var noticeRows = [];       // 고치는 중인 줄 { role, at, item_id, name, text }
-  var noticePickRow = -1;    // 물건을 고르는 중인 줄 번호
-  var editorRole = 'all';    // 쪽지 쓰기 시트에서 지금 고른 받는 사람
-  var editorDrafts = {};     // 시트에서 받는 사람을 바꿔도 쓰던 줄을 잃지 않게 잠시 맡아 둔다
-  var ALL_KEY = 'all';       // 받는 사람 'To. 가족'
-  var questRole = ALL_KEY;   // 지금 보고 있는 받는 사람 ('all' 또는 가족 user_id)
-
-  /* 받는 사람 칩 = 'To. 가족' + '함께 쓰는 가족'(house_members) 명단 그대로.
-     칩 이름은 멤버의 display_name(집에서 부르는 호칭)이고, 캐릭터는 이름으로 자동 매칭한 뒤
-     원하는 사람만 엄마·아빠·아들·딸 네 얼굴 중에서 직접 고릅니다.
-     고른 캐릭터는 house_notices.lines 의 { kind:'role_art', arts:{ user_id: art } } 한 줄로
-     가족 폰에 함께 저장됩니다 (SQL 변경 없음). */
-  var MEMBER_ARTS = [
-    { id: 'mom',  name: '엄마' },
-    { id: 'dad',  name: '아빠' },
-    { id: 'son',  name: '아들' },
-    { id: 'girl', name: '딸' }
-  ];
-  var roleArts = {};         // user_id → 고른 캐릭터
-  var pickChar = false;      // 가족 목록에서 내 캐릭터를 고르는 중
-
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
     return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -120,137 +92,6 @@
     }
     return m;
   }
-
-  /* ================================================================ 🔔 푸시 (FCM)
-     안드로이드 설치 앱에서만 켭니다 (웹은 브라우저 알림을 쓰지 않아요).
-     · 로그인 + 집 입장 → 알림 권한 → PushNotifications.register() → 받은 FCM 토큰을
-       Supabase public.push_tokens 에 적습니다 (user_id · house_id · token).
-     · 쪽지를 저장하면 Edge Function send-quest-push 가 받는 사람 폰에 알림을 보냅니다
-       (To. 가족 → 작성자 말고 집안 모두 · To. 이름 → 그 사람만).
-     · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 쪽지·물건을 새로 받습니다. */
-  var PUSH_CHANNEL = 'findme_quest';
-  var pushToken = '';        /* 이 기기의 FCM 토큰 */
-  var pushStarted = false;   /* 리스너를 한 번만 붙이기 */
-  var pushSaving = false;
-  var pushListeners = [];
-
-  function pushPlugin() {
-    if (!isNative()) return null;
-    var P = plugin('PushNotifications');
-    return (P && P.addListener) ? P : null;
-  }
-
-  async function startPush() {
-    var P = pushPlugin();
-    if (!P || !sb || !user) return;
-    if (pushStarted) { savePushToken(); return; }   /* 집을 바꾸면 토큰의 집만 다시 적습니다 */
-    pushStarted = true;
-    try {
-      if (P.createChannel) {
-        await P.createChannel({
-          id: PUSH_CHANNEL, name: '찾아줘 알림', description: '받는 사람에게 오는 쪽지와 우리 집 소식',
-          importance: 4, visibility: 1, vibration: true
-        });
-      }
-      pushListeners.push(await P.addListener('registration', function (t) {
-        var v = (t && t.value) || '';
-        if (!v) return;
-        pushToken = v;
-        savePushToken();
-      }));
-      pushListeners.push(await P.addListener('registrationError', function (e) {
-        console.warn('[findme] 푸시 등록 실패', (e && e.error) || e);
-      }));
-      pushListeners.push(await P.addListener('pushNotificationReceived', function (n) {
-        onPushReceived(n);
-      }));
-      pushListeners.push(await P.addListener('pushNotificationActionPerformed', function (a) {
-        onPushTapped(a);
-      }));
-      var perm = await P.checkPermissions();
-      if (!perm || perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
-        perm = await P.requestPermissions();
-      }
-      if (!perm || perm.receive !== 'granted') return;   /* 알림을 끈 분은 조용히 지나갑니다 */
-      await P.register();
-    } catch (e) {
-      console.warn('[findme] 푸시 시작 실패', e && (e.message || e));
-    }
-  }
-
-  async function savePushToken() {
-    if (!pushToken || !sb || !house || !user || pushSaving) return;
-    pushSaving = true;
-    try {
-      await sb.from('push_tokens').upsert({
-        user_id: user.id,
-        house_id: house.id,
-        token: pushToken,
-        platform: 'android',
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id,token' });
-    } catch (e) {
-      /* 표가 아직 없거나 잠깐 끊겨도 앱은 그대로 — 다음에 다시 적습니다 */
-    } finally {
-      pushSaving = false;
-    }
-  }
-
-  async function clearPushToken() {
-    if (!pushToken || !sb) return;
-    try { await sb.from('push_tokens').delete().eq('token', pushToken); } catch (e) {}
-  }
-
-  function pushTextOf(n) {
-    var t = (n && (n.title || (n.notification && n.notification.title))) || '';
-    var b = (n && (n.body || (n.notification && n.notification.body))) || '';
-    return b || t;
-  }
-
-  function onPushReceived(n) {
-    var msg = pushTextOf(n);
-    if (msg) showToast(msg);
-    if (!house) return;
-    loadNotices({ quiet: true });     /* 새 쪽지 받기 */
-    queueReload();                    /* 물건·가족 새로 받기 */
-  }
-
-  function onPushTapped(a) {
-    var n = (a && a.notification) || {};
-    var data = n.data || {};
-    if (!house) return;
-    loadNotices({ quiet: true });
-    queueReload();
-    if (data.type === 'quest') {
-      var to = data.to || data.role_user_id;
-      if (to) setQuestRole(to, { quiet: true });
-      var bub = $('#noteBub');
-      if (bub && bub.scrollIntoView) bub.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }
-
-  /* 한 줄의 '내용' 지문 — 완료 체크만 바뀐 것은 알림을 보내지 않습니다 */
-  function questSign(l) {
-    return [l.item_id || '', l.name || '', String(l.text || '').replace(/\s+/g, ' ').trim()].join('|');
-  }
-  function notifyQuest(role, lines, before) {
-    if (!sb || !house || !user || !noticesReady) return;
-    var fresh = (lines || []).filter(function (l) {
-      if (isMetaLine(l) || roleOfLine(l) !== role) return false;
-      if (!l.item_id && !String(l.text || '').trim()) return false;
-      return !before[questSign(l)];
-    });
-    if (!fresh.length) return;
-    /* target_user_id — 있으면 그 사람 폰에만, 없으면(To. 가족) 같은 집 다른 가족 모두에게 */
-    sb.functions.invoke('send-quest-push', {
-      body: {
-        house_id: house.id,
-        role_user_id: role,
-        target_user_id: role === ALL_KEY ? null : role
-      }
-    }).catch(function () { /* 알림은 없어도 저장은 됩니다 */ });
-  }
-
 
   /* ================================================================ 데이터 */
   function dbErr(res, what) {
@@ -310,7 +151,6 @@
       rooms = await createDefaultRooms(hid);
     }
     await refreshPhotoUrls();
-    if ($('#roleChips')) applyRoleArts();    /* 새 가족이 들어오면 칩·캐릭터도 함께 새로 */
   }
 
   async function createDefaultRooms(hid) {
@@ -353,7 +193,6 @@
     photoUrls = {};
     selected = '';
     q = ''; qRaw = '';
-    resetNotices();
     try {
       await loadHouseData();
     } catch (e) {
@@ -369,8 +208,6 @@
     renderHouse();
     render();
     startRealtime();
-    startNoticeWatch();
-    startPush();      /* 🔔 안드로이드 앱: 알림 권한 → FCM 토큰을 우리 집에 적기 (웹은 지나갑니다) */
   }
 
   /* ------------------------------------------------------- 실시간 (가족 동기화) */
@@ -745,11 +582,8 @@
   }
 
   async function signOut() {
-    await clearPushToken();          /* 이 기기의 알림 토큰을 내 계정에서 떼어 냅니다 */
     try { await sb.auth.signOut(); } catch (e) {}
     stopRealtime();
-    stopNoticeWatch();
-    resetNotices();
     user = null; house = null; houses = []; members = []; rooms = []; items = []; me = null; photoUrls = {};
     closeAllSheets();
     showAuth();
@@ -1043,14 +877,13 @@
     return out.join('');
   }
 
-  /* 지도 아래쪽 그림 — 세로로 넓어진 잔디 마당 (벽 아래 g=10 에서 이어집니다)
-     마당 캐릭터와 쪽지 말풍선은 이 위에 HTML 로 얹습니다(.yardnote).
-     그림은 마당 높이(viewBox 340×220) 안에만 그려서 위 집 지도와 겹치지 않습니다. */
+  /* 지도 아래쪽 그림 — 집 앞 잔디 마당 (벽 아래 g=10 에서 이어집니다)
+     마당은 viewBox 340×150 으로 짧게 붙고, 꽃·풀잎 사이에 강아지 한 마리가 서 있습니다. */
   function sceneYard(){
-    var out=[], g=10, H=220;
+    var out=[], g=10, H=150;
     out.push('<path class="grass" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+' L340 '+H+' L0 '+H+' Z"/>');
     out.push('<path class="grass-top" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+'"/>');
-    /* 집 앞 소품 — 관목·화분·현관 매트 (벽 바로 아래 띠) */
+    /* 집 앞 소품 — 관목·화분·현관 매트·돌 (벽 바로 아래 띠) */
     out.push(bushPuff(26,g+15,1));
     out.push(bushPuff(314,g+17,0.94));
     out.push('<path class="leaf" d="M120 '+(g+22)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
@@ -1060,209 +893,19 @@
     out.push('<path class="pot" d="M110 '+(g+25)+'h20l-3 10h-14z"/>');
     out.push('<rect class="mat" x="150" y="'+(g+11)+'" width="52" height="12" rx="6"/>');
     out.push('<path class="mat-line" d="M160 '+(g+15)+'h10M160 '+(g+19)+'h10"/>');
-    out.push('<ellipse class="stone" cx="224" cy="'+(g+30)+'" rx="9" ry="3.6"/>');
-    out.push('<ellipse class="stone" cx="246" cy="'+(g+40)+'" rx="7.5" ry="3"/>');
     /* 잔디 결 — 마당이 넓어 보이게 */
-    [[30,72],[16,118],[62,164],[84,198],[150,206],[214,200],[262,212],[316,202],[331,150],[334,96]].forEach(function (p) {
+    [[30,66],[16,106],[62,124],[86,140],[118,134],[152,142],[198,144],[306,104],[330,132],[176,70]].forEach(function (p) {
       var x=p[0], y=p[1];
       out.push('<path class="tuft" d="M'+x+' '+y+'q-3 -7 -6 -10M'+x+' '+y+'q0 -8 1 -12M'+x+' '+y+'q3 -6 7 -9"/>');
     });
     /* 꽃 */
-    [[62,54],[38,102],[76,136],[150,214],[214,216],[300,212],[324,196]].forEach(function (p) {
+    [[62,54],[38,96],[76,126],[150,138],[206,120],[300,118],[324,140],[104,88]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
-    /* 강아지는 마당 우체통 그림(#yardMail) 안에서 함께 그립니다 */
+    /* 강아지 — 현관 앞에 앉아 꼬리를 살랑살랑 */
+    out.push(pupArt(196, 124, 1.8));
     return out.join('');
   }
-
-  /* 마당에 서서 말풍선 쪽으로 손을 흔드는 캐릭터 (viewBox 120×168)
-     한 가지 틀(머리·얼굴·몸·팔·신발)을 그대로 두고
-     엄마는 번머리+앞치마+원피스, 아빠는 짧은 머리+안경+셔츠, 아들은 볼캡+티셔츠+반바지. */
-  var QUEST_BODY = 'M58 66c-12.6 0-20.6 7.4-22.6 19.4L28 141c-.6 4.6 2.6 7.4 7.2 7.4h45.6c4.6 0 7.8-2.8 7.2-7.4l-7.4-55.6C78.6 73.4 70.6 66 58 66z';
-
-  function roleArt(role, clipId) {
-    var clip = 'url(#' + (clipId || 'qart-body') + ')';
-    var arm = function (d) {
-      return '<path d="'+d+'" fill="none" stroke="var(--ink)" stroke-width="12.5" stroke-linecap="round"/>'
-        + '<path d="'+d+'" fill="none" stroke="var(--mom-skin)" stroke-width="8.5" stroke-linecap="round"/>';
-    };
-    var heart = function (x, y, sc, op) {
-      return '<path d="M0 .4C-.9 -1.7 -3.7 -1.9 -3.7 .3c0 1.9 2.5 3.3 3.7 4.4C1.2 3.6 3.7 2.2 3.7 .3 3.7 -1.9 .9 -1.7 0 .4Z" transform="translate('+x+','+y+') scale('+sc+')" fill="var(--accent)" opacity="'+(op||'.8')+'"/>';
-    };
-    var out = [];
-    out.push('<ellipse cx="58" cy="161" rx="31" ry="5.6" fill="var(--ink)" opacity=".09"/>');
-    out.push('<rect class="mom-skin" x="51" y="56" width="14" height="14" rx="6"/>');   /* 목 */
-
-    /* ---- 얼굴 뒤에 깔리는 머리 ---- */
-    if (role === 'mom') {
-      out.push('<circle class="mom-hair" cx="58" cy="15" r="11"/>');
-      out.push('<circle class="mom-hair-hi" cx="54" cy="11" r="3.2"/>');
-      out.push('<circle class="mom-hair" cx="58" cy="40" r="24"/>');
-    } else if (role === 'son') {
-      out.push('<path class="mom-hair" d="M38.4 41c-.4-12.4 8.2-21.4 19.6-21.4S78 28.6 77.6 41c-2.4-4.6-5.6-7.2-9.6-8.2-3.4 2.6-8 4-13.6 4-4.4 0-8-1-10.6-2.6-2.4 1.4-4.4 4-5.4 6.8z"/>');
-      out.push('<circle class="mom-hair" cx="37.8" cy="43.6" r="4"/>');
-      out.push('<circle class="mom-hair" cx="78.2" cy="43.6" r="4"/>');
-    } else if (role === 'girl') {
-      /* 단발 — 귀 옆으로 내려오는 짧은 머리 */
-      out.push('<circle class="mom-hair" cx="58" cy="40" r="24"/>');
-      out.push('<path class="mom-hair" d="M35.4 38c-.8 10.4 0 17.4 3 22 2 3 5.6 2 5.6-1.8V38z"/>');
-      out.push('<path class="mom-hair" d="M80.6 38c.8 10.4 0 17.4-3 22-2 3-5.6 2-5.6-1.8V38z"/>');
-    }
-
-    out.push('<circle class="mom-skin" cx="58" cy="41" r="21.5"/>');   /* 얼굴 */
-
-    /* ---- 얼굴 앞에 얹히는 머리·모자 ---- */
-    if (role === 'mom') {
-      out.push('<path class="mom-hair" d="M36.6 40c-.6-14 9-24 21.4-24s22 10 21.4 24c-1.8-6-4.6-9.4-7.8-10.8-4 3.8-10 5.4-17.4 4.4-4.4-.6-7-2-8.8-4.4-3.4 1.6-6.6 4.8-8.8 10.8z"/>');
-    } else if (role === 'dad') {
-      out.push('<path class="mom-hair" d="M36.6 40c-.6-14 9-24 21.4-24s22 10 21.4 24c-1.8-6-4.6-9.4-7.8-10.8-4 3.8-10 5.4-17.4 4.4-4.4-.6-7-2-8.8-4.4-3.4 1.6-6.6 4.8-8.8 10.8z"/>');
-      out.push('<path class="mom-line" d="M58 18.6c-4.4 1.2-7.6 4.2-9.2 9"/>');   /* 가르마 */
-      out.push('<circle class="mom-hair-hi" cx="52.6" cy="26.4" r="2.4"/>');
-    } else if (role === 'girl') {
-      /* 앞머리 + 옆으로 묶은 빨간 리본 */
-      out.push('<path class="mom-hair" d="M36.6 40c-.6-14 9-24 21.4-24s22 10 21.4 24c-1.6-5.4-4.2-8.8-7.2-10.4-3.8 3.4-9.6 5-17.2 4.4-4.6-.4-7.6-1.8-9.6-4.4-3.4 1.6-6.4 4.6-8.8 10.4z"/>');
-      out.push('<g transform="translate(40 19) rotate(-22)">'
-        + '<path class="mom-cap" d="M0 0 -9.4 -5.2 -9.4 5.2z"/>'
-        + '<path class="mom-cap" d="M0 0 9.4 -5.2 9.4 5.2z"/>'
-        + '<circle class="mom-ink" cx="0" cy="0" r="1.9" opacity=".55"/></g>');
-    } else {
-      /* 볼캡 — 모자 통 + 앞챙 + 꼭지 */
-      out.push('<path class="mom-cap" d="M37.4 31.8c1-10.4 9.4-17.2 20.6-17.2s19.6 6.8 20.6 17.2c0 1.4-1 2.4-2.4 2.4H39.8c-1.4 0-2.4-1-2.4-2.4z"/>');
-      out.push('<path class="mom-cap" d="M36.4 33h43.2c1.8 0 2.8 1 2.8 2.2 0 1.2-1 2.2-2.8 2.2H36.4c-6.8 0-11.4-1-11.4-2.2 0-1.2 4.6-2.2 11.4-2.2z"/>');
-      out.push('<circle class="mom-ink" cx="58" cy="14.6" r="1.7" opacity=".5"/>');
-    }
-
-    /* ---- 눈 · 볼 · 입 ---- */
-    var ey = role === 'son' ? 43.5 : 43;
-    var er = role === 'son' ? 2.4 : (role === 'dad' ? 1.9 : 2.1);
-    out.push('<circle class="mom-ink" cx="50" cy="'+ey+'" r="'+er+'"/><circle class="mom-ink" cx="66" cy="'+ey+'" r="'+er+'"/>');
-    var cr = role === 'son' ? 4 : 3.6;
-    out.push('<circle cx="'+(role === 'son' ? 42 : 42.5)+'" cy="'+(role === 'son' ? 49.5 : 48)+'" r="'+cr+'" fill="var(--accent)" opacity=".24"/>');
-    out.push('<circle cx="'+(role === 'son' ? 74 : 73.5)+'" cy="'+(role === 'son' ? 49.5 : 48)+'" r="'+cr+'" fill="var(--accent)" opacity=".24"/>');
-    out.push(role === 'son'
-      ? '<path class="mom-line" d="M52.6 49.8q5.4 5.6 10.8 0"/>'
-      : '<path class="mom-line" d="M53 50.5q5 4.4 10 0"/>');
-    if (role === 'dad') {   /* 동그란 안경 */
-      out.push('<circle class="mom-glass" cx="50" cy="43" r="5.4"/><circle class="mom-glass" cx="66" cy="43" r="5.4"/>');
-      out.push('<path class="mom-line" d="M55.4 43h5.2M44.6 42.4 40.4 41.2M71.4 42.4 75.6 41.2"/>');
-    }
-
-    /* ---- 옷 ---- */
-    if (role === 'dad') {
-      /* 조끼 위에 셔츠 깃·단추 — 한눈에 '아빠' 옷 */
-      out.push('<path class="mom-apron" d="'+QUEST_BODY+'"/>');
-      out.push('<path class="mom-dress" d="M58 66c-4.2 0-6.9 2.5-7.7 6.9L48 145h20l-2.3-72.1C64.9 68.5 62.2 66 58 66z"/>');
-      out.push('<path class="mom-collar" d="M58 67.5 50.4 74l7.6 9 7.6-9z"/>');
-      out.push('<circle class="mom-ink" cx="58" cy="92" r="1.05"/><circle class="mom-ink" cx="58" cy="102.5" r="1.05"/><circle class="mom-ink" cx="58" cy="113" r="1.05"/>');
-      out.push('<path class="mom-line" d="M56.6 122h2.8"/>');
-    } else if (role === 'son') {
-      out.push('<path class="mom-dress" d="'+QUEST_BODY+'"/>');
-      out.push(heart(58, 96, 2.1, '.72'));
-      out.push('<g clip-path="' + clip + '"><rect class="mom-apron" x="20" y="121" width="80" height="34" rx="5"/></g>');   /* 반바지 */
-      out.push('<path class="mom-line" style="stroke-opacity:.55" d="M58 123v17"/>');
-      out.push('<path class="mom-line" d="M52.6 68q5.4 4 10.8 0"/>');
-    } else if (role === 'girl') {
-      /* 원피스 + 깃 + 가슴 리본 */
-      out.push('<path class="mom-dress" d="'+QUEST_BODY+'"/>');
-      out.push('<path class="mom-apron" d="M58 68 50.6 75.6 58 83.2 65.4 75.6z"/>');
-      out.push('<g transform="translate(58 96)">'
-        + '<path class="mom-cap" d="M0 0 -7.4 -4.1 -7.4 4.1z"/>'
-        + '<path class="mom-cap" d="M0 0 7.4 -4.1 7.4 4.1z"/>'
-        + '<circle class="mom-ink" cx="0" cy="0" r="1.6" opacity=".5"/></g>');
-      out.push('<path class="mom-line" d="M52.8 68q5.2 4 10.4 0"/>');
-    } else {
-      out.push('<path class="mom-dress" d="'+QUEST_BODY+'"/>');
-      out.push('<path class="mom-apron" d="M58 74c-6.6 0-10.8 3.6-10.8 9.4v43.2c0 4.4 4.2 7 10.8 7s10.8-2.6 10.8-7V83.4C68.8 77.6 64.6 74 58 74z"/>');
-    }
-
-    /* ---- 팔 (한 손은 아래로, 한 손은 말풍선 쪽으로) ---- */
-    out.push(arm('M39 82c-4.6 4.4-7 11-7 18.6'));
-    out.push('<circle class="mom-skin" cx="32" cy="105" r="6"/>');
-    out.push(arm('M77 82c6.4-2.4 12-8.4 14.6-16.4'));
-    out.push('<circle class="mom-skin" cx="93.5" cy="62" r="6.4"/>');
-    if (role === 'mom' || role === 'girl') out.push(heart(101.5, 46, 1.5, '.8'));
-
-    /* ---- 신발 ---- */
-    out.push('<ellipse class="mom-shoe" cx="47" cy="151" rx="8" ry="4.6"/>');
-    out.push('<ellipse class="mom-shoe" cx="69" cy="151" rx="8" ry="4.6"/>');
-    return out.join('');
-  }
-
-  /* ================================================================ 마당 우체통
-     가족 그림을 걷어 내고 그 자리에 우체통을 두고, 그 옆 아래에 강아지를 앉힙니다.
-     우체통(#mailBtn)을 누르면 지금 받는 사람(To.)에게 쪽지를 쓰는 시트가 열립니다.
-     우체통 바로 위에는 작은 크림색 '✏️ 편지 쓰기' 뱃지(+ ▾ 말꼬리)만 — 검은 화살표 없이.
-     viewBox −2 −42 128×148 · 땅 y=96 */
-  function mailboxArt() {
-    var out = [];
-    var ARCH = 'M10 48V30a24 24 0 0 1 48 0v18z';
-    out.push('<defs>'
-      +'<clipPath id="mboxClip"><path d="'+ARCH+'"/></clipPath>'
-      +'<linearGradient id="mboxShadeG" x1="0" y1="0" x2="1" y2="0">'
-        +'<stop offset="0" style="stop-color:var(--mbox-deep);stop-opacity:0"/>'
-        +'<stop offset=".55" style="stop-color:var(--mbox-deep);stop-opacity:.55"/>'
-        +'<stop offset="1" style="stop-color:var(--mbox-dark);stop-opacity:.95"/></linearGradient>'
-      +'<linearGradient id="mboxBodyG" x1="0" y1="0" x2="0" y2="1">'
-        +'<stop offset="0" style="stop-color:var(--mbox-hi);stop-opacity:.55"/>'
-        +'<stop offset=".45" style="stop-color:var(--mbox);stop-opacity:0"/></linearGradient>'
-      +'</defs>');
-    /* 땅 그림자 */
-    out.push('<ellipse class="mbox-shadow" cx="34" cy="97.4" rx="27" ry="3.4"/>');
-    /* 기둥 — 나무 기둥 + 나뭇결 */
-    out.push('<rect class="mbox-post" x="27" y="45" width="14" height="51" rx="6"/>');
-    out.push('<path class="mbox-grain" d="M31 54c2.4 1.4 2.4 5.2 0 6.6M37.4 66c-2.4 1.4-2.4 5.2 0 6.6M31 80c2.4 1.4 2.4 4.6 0 6"/>');
-    out.push('<path class="mbox-grain thin" d="M34.4 50v41"/>');
-    /* 기둥 바닥 풀잎·꽃 */
-    out.push('<path class="mbox-leaf" d="M25.4 97.6c-1.2-5.6-4-8.6-7.2-10.6c6.2-.4 9.4 4 9.2 10.6z"/>'
-      +'<path class="mbox-leaf" d="M42.6 97.6c1.2-5.6 4-8.6 7.2-10.6c-6.2-.4-9.4 4-9.2 10.6z"/>');
-    out.push('<path class="mbox-stem" d="M19.8 96.6c-.6-4.4-.4-7.6.6-10"/>'
-      +'<circle class="mbox-petal" cx="20.8" cy="84.4" r="2.2"/><circle class="mbox-petal-c" cx="20.8" cy="84.4" r=".85"/>');
-    /* 몸통 — 둥근 아치 지붕 + 오른쪽 그늘이 도는 둥근 입체 */
-    out.push('<path class="mbox-body" d="'+ARCH+'"/>');
-    out.push('<g clip-path="url(#mboxClip)">'
-      +'<rect x="22" y="2" width="38" height="47" fill="url(#mboxShadeG)"/>'
-      +'<rect x="4" y="2" width="56" height="47" fill="url(#mboxBodyG)"/>'
-      +'</g>');
-    out.push('<path class="mbox-hi" d="M16.6 45V31a17.4 17.4 0 0 1 5.6-12.6"/>');
-    out.push('<path class="mbox-door" d="M17 48V31a17 17 0 0 1 34 0v17"/>');
-    /* 지붕 턱 — 몸통 위에 살짝 두툼하게 덮인 빨간 지붕 */
-    out.push('<path class="mbox-roof" d="M5 30a29 29 0 0 1 58 0h-5a24 24 0 0 0-48 0z"/>');
-    out.push('<path class="mbox-roof-hi" d="M11.6 24.6a26 26 0 0 1 11-16.6"/>');
-    /* 투입구로 삐져나온 크림색 편지 — 작은 빨간 하트 실링 (투입구 틀 뒤로 들어가요) */
-    out.push('<g class="mbox-env" transform="translate(33.4 34.4) rotate(-6)">'
-      +'<rect x="-8.6" y="-12.6" width="17.2" height="12.8" rx="1.8"/>'
-      +'<path d="M-8.1 -12 0 -4.6 8.1 -12"/>'
-      +'<path class="mbox-heart" d="M0 -6.2C-.8 -8 -3.8 -8.2 -3.8 -6c0 1.9 2.2 3.4 3.8 4.7C1.6 -2.6 3.8 -4.1 3.8 -6C3.8 -8.2 .8 -8 0 -6.2Z"/></g>');
-    /* 투입구 — 황동 테두리 + 어두운 틈 */
-    out.push('<rect class="mbox-trim" x="20.6" y="32.3" width="26.8" height="7.7" rx="3.85"/>');
-    out.push('<rect class="mbox-slot" x="23" y="33.8" width="22" height="4.2" rx="2.1"/>');
-    /* 황동 자물쇠 — 투입구 아래 작은 포인트 */
-    out.push('<circle class="mbox-lock" cx="34" cy="45.6" r="2.9"/><path class="mbox-lockline" d="M34 44.2v2.6"/>');
-    /* 깃발 */
-    out.push('<g class="mbox-flag"><path class="mbox-flagpole" d="M58 40V15"/>'
-      +'<path class="mbox-pennant" d="M58 15h15l-3.6 4.6L73 24H58z"/></g>');
-    /* 우체통 옆 아래에 앉아 꼬리를 흔드는 강아지 */
-    out.push('<g class="maildog" transform="translate(86 96) scale(1.2)">' + pupArt(0, 0, 1) + '</g>');
-    /* 우체통 바로 위 작은 크림색 뱃지 — '✏️ 편지 쓰기' + ▾ 말꼬리 (검은 선 없이) */
-    out.push('<g class="mailhint" aria-hidden="true"><g class="mh-nudge">');
-    out.push('<path class="mh-tag" d="M8.8 -38.6H67.2A8.8 8.8 0 0 1 76 -29.8A8.8 8.8 0 0 1 67.2 -21H43L38 -16.4L33 -21H8.8A8.8 8.8 0 0 1 0 -29.8A8.8 8.8 0 0 1 8.8 -38.6Z"/>');
-    /* 작은 연필 */
-    out.push('<g class="mh-pencil" transform="translate(11.4 -30.1) rotate(-40)">'
-      +'<rect class="mp-eraser" x="3.6" y="-1.7" width="1.8" height="3.4" rx=".7"/>'
-      +'<rect class="mp-body" x="-1.4" y="-1.7" width="5" height="3.4" rx=".6"/>'
-      +'<path class="mp-tip" d="M-1.4 -1.7L-4.8 0L-1.4 1.7Z"/>'
-      +'<circle class="mp-lead" cx="-4.2" cy="0" r=".55"/></g>');
-    out.push('<text class="mh-txt" x="44" y="-25.4" text-anchor="middle">편지 쓰기</text>');
-    out.push('</g></g>');
-    return out.join('');
-  }
-
-  /* 반바지 같은 옷 조각을 몸 실루엣 안으로 자르는 clipPath (아들 전용) */
-  function roleArtClip(suf) {
-    var id = 'qart-body' + (suf ? '-' + suf : '');
-    return '<defs><clipPath id="' + id + '"><path d="' + QUEST_BODY + '"/></clipPath></defs>';
-  }
-
   /* 방 칸 하나 = 방 이름 + 작은 방 아이콘 + 그 방 물건 칩 (칩은 끌어서 다른 방으로 옮길 수 있어요) */
   function roomTile(r, i, n){
     var list = itemsInRoom(r.id).slice().sort(byCreated);
@@ -1289,11 +932,9 @@
   }
 
   function renderHouse(){
-    var top = $('#houseTop'), yard = $('#houseYard'), grid = $('#roomGrid'), mail = $('#yardMail');
+    var top = $('#houseTop'), yard = $('#houseYard'), grid = $('#roomGrid');
     if (top && !top.getAttribute('data-drawn')) { top.innerHTML = sceneTop(); top.setAttribute('data-drawn', '1'); }
     if (yard && !yard.getAttribute('data-drawn')) { yard.innerHTML = sceneYard(); yard.setAttribute('data-drawn', '1'); }
-    if (mail && !mail.getAttribute('data-drawn')) { mail.innerHTML = mailboxArt(); mail.setAttribute('data-drawn', '1'); }
-    renderNotice();
     if (!grid) return;
     var n = Math.max(1, rooms.length);
     grid.innerHTML = rooms.length
@@ -1632,16 +1273,13 @@
     }, 300);
   }
   function closeAllSheets() {
-    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap', '#noticeWrap'].forEach(function (s) {
+    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap'].forEach(function (s) {
       var el = $(s);
       if (el) { el.classList.remove('open'); el.hidden = true; }
     });
     openCount = 0;
     document.body.classList.remove('lock');
     sheetOpen = detailOpen = famOpen = roomOpen = setOpen = false;
-    noticeOpen = false;
-    noticePickRow = -1;
-    var np = $('#noticePicker'); if (np) np.hidden = true;
   }
 
   /* ============================================================ 자세한 위치 */
@@ -2676,7 +2314,7 @@
   var editingMe = false, pickColor = false, addingHouse = false;
 
   function openFam() {
-    editingMe = false; pickColor = false; pickChar = false; addingHouse = false;
+    editingMe = false; pickColor = false; addingHouse = false;
     renderFam();
     openSheetEl(famWrap);
     famOpen = true;
@@ -3846,15 +3484,9 @@
     $('#obMyName').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); $('#btnCreateHouse').click(); }
     });
-    if ($('#obMyName')) $('#obMyName').addEventListener('input', function () { if (!obArt) paintObChar(); });
-    if ($('#obChar')) $('#obChar').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-obart]');
-      if (!b) return;
-      obArt = b.getAttribute('data-obart');
-      try { localStorage.setItem(PENDING_ART, obArt); } catch (err) {}
-      paintObChar();
+    if ($('#obMyName')) $('#obMyName').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#btnCreateHouse').click(); }
     });
-    paintObChar();
 
     var micBtn = $('#fabMic');
     if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
@@ -3907,47 +3539,6 @@
     var fab = $('#fab');
     if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
     $('#housePill').addEventListener('click', openFam);
-    paintRole(readQuestRole(), { quiet: true });
-    $('#noteEdit').addEventListener('click', function (e) { e.stopPropagation(); openNoticeEditor(); });
-    /* 마당 우체통 — 누르면 지금 받는 사람(To.)에게 쪽지 쓰기 */
-    var mailBtn = $('#mailBtn');
-    if (mailBtn) mailBtn.addEventListener('click', function (e) { e.preventDefault(); openNoticeEditor(); });
-    $('#noteBub').addEventListener('click', function (e) {
-      if (e.target.closest('.nedit')) return;
-      if (e.target.closest('.ndone')) return;                                  /* ○ 는 체크만 */
-      if (e.target.closest('[data-qrole]')) return;                            /* 역할 칩은 따로 */
-      if (!roleLines(questRole).length) { openNoticeEditor(); return; }    /* 빈 말풍선을 누르면 바로 쓰기 */
-      markRoleSeen();                                                      /* 쪽지를 본 것으로 */
-    });
-    $('#roleChips').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-qrole]');
-      if (!b) return;
-      e.preventDefault();
-      setQuestRole(b.getAttribute('data-qrole'));
-    });
-    $('#noteList').addEventListener('click', function (e) {
-      var d = e.target.closest('[data-ndone]');
-      if (!d) return;
-      e.preventDefault();
-      toggleNoticeDone(parseInt(d.getAttribute('data-ndone'), 10));
-    });
-    /* 화면 폭이 바뀌어 칩이 한 줄 더 접히면 편지지 줄도 다시 맞춥니다 */
-    window.addEventListener('resize', function () { try { alignPaperLines(); } catch (e) {} });
-    $('#noticeRows').addEventListener('click', onNoticeRowsClick);
-    var sroles = $('#sheetRoles');
-    if (sroles) sroles.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-srole]');
-      if (!b) return;
-      e.preventDefault();
-      setEditorRole(b.getAttribute('data-srole'));
-    });
-    $('#noticeRows').addEventListener('input', onNoticeRowsInput);
-    $('#noticeAddRow').addEventListener('click', addNoticeRow);
-    $('#noticePicker').addEventListener('click', onNoticePickerClick);
-    $('#noticeForm').addEventListener('submit', function (e) { e.preventDefault(); saveNoticeFromSheet(); });
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && house && sb) loadNotices({ quiet: true });
-    });
     $('#roomEdit').addEventListener('click', openRoomSheet);
     $('#loadErrRetry').addEventListener('click', async function () {
       hideLoadError();
@@ -4000,12 +3591,10 @@
 
     /* ---- 가족 ---- */
     $('#memberList').addEventListener('click', function (e) {
-      if (e.target.closest('[data-ren]')) { editingMe = true; pickColor = false; pickChar = false; renderFam(); var ri = $('#mRenInput'); if (ri) { ri.focus(); ri.select(); } return; }
+      if (e.target.closest('[data-ren]')) { editingMe = true; pickColor = false; renderFam(); var ri = $('#mRenInput'); if (ri) { ri.focus(); ri.select(); } return; }
       if (e.target.closest('[data-ren-cancel]')) { editingMe = false; renderFam(); return; }
       if (e.target.closest('[data-ren-ok]')) { var inp = $('#mRenInput'); var v = inp ? inp.value : ''; editingMe = false; saveMyName(v); return; }
-      if (e.target.closest('[data-color]')) { pickColor = !pickColor; pickChar = false; editingMe = false; renderFam(); return; }
-      if (e.target.closest('[data-charmenu]')) { pickChar = !pickChar; pickColor = false; editingMe = false; renderFam(); return; }
-      if (e.target.closest('[data-char]')) { onCharPick(e); return; }
+      if (e.target.closest('[data-color]')) { pickColor = !pickColor; editingMe = false; renderFam(); return; }
       var sc = e.target.closest('[data-setcolor]');
       if (sc) { saveMyColor(parseInt(sc.getAttribute('data-setcolor'), 10)); return; }
     });
@@ -4196,7 +3785,6 @@
       var addq = e.target.closest('[data-add-q]');
       if (addq) { openSheetNew(selected, qRaw); return; }
       if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
-      if (e.target.closest('[data-close-notice]')) { closeNoticeEditor(); return; }
       if (e.target.closest('[data-close]')) { closeSheet(); return; }
       if (e.target.closest('[data-close-fam]')) { closeFam(); return; }
       if (e.target.closest('[data-close-room]')) { closeRoomSheet(); return; }
@@ -4208,808 +3796,15 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (zoomOpen) closeZoom();
-      else if (noticePickRow >= 0) hideNoticePicker();
       else if (setOpen) closeSettings();
       else if (detailOpen) closeDetail();
       else if (roomOpen) closeRoomSheet();
       else if (famOpen) closeFam();
-      else if (noticeOpen) closeNoticeEditor();
       else if (sheetOpen) closeSheet();
     });
 
     window.addEventListener('online', function () { hideLoadError(); });
     window.addEventListener('offline', function () { showLoadError('인터넷이 끊겼어요. 연결되면 다시 불러올게요.'); });
-  }
-
-  /* ================================================================ To. 받는 사람 쪽지
-     · house_notices 표 한 줄(집 하나에 한 벌)에 lines 배열로 쪽지를 담습니다.
-       줄 하나 = { role, by, by_name, item_id, name, text }
-       role 은 받는 사람 — 'all'(To. 가족) 또는 가족 user_id.
-       item_id 가 있으면 말풍선에 물건 칩으로 보이고, 그 칩을 누르면 그 물건의
-       자세한 위치가 바로 열립니다.
-     · 표가 아직 없으면(마이그레이션 전) 이 기기(localStorage)에만 저장하고
-       시트 아래에 조용히 안내만 합니다. 화면은 그대로 동작합니다.
-     · 받는 사람에게만 푸시 · NEW 배지가 가고, 가족이 고치면 Realtime + 20초 조회로 반영됩니다. */
-
-  var NOTICE_MAX = 5;        /* 말풍선에 담기는 줄 수 (넘으면 스크롤) */
-  var NOTICE_ROWS_MAX = 5;   /* 시트에서 쓸 수 있는 줄 수 (말풍선에 담기는 수와 같게) */
-
-  function noticeStoreKey() { return 'findme_notices_' + (house ? house.id : 'none'); }
-
-  /* ---- 받는 사람 도우미 — 'To. 가족' + '함께 쓰는 가족'(house_members)이 그대로 칩이 됩니다 ---- */
-  function memberArtOk(a) {
-    for (var i = 0; i < MEMBER_ARTS.length; i++) if (MEMBER_ARTS[i].id === a) return a;
-    return null;
-  }
-  function hasJong(s) {                        /* 이름 끝에 받김이 있는지 — '엄마가' / '아들이' */
-    var t = String(s || ''), c = t.charCodeAt(t.length - 1);
-    if (isNaN(c) || c < 0xAC00 || c > 0xD7A3) return false;
-    return (c - 0xAC00) % 28 !== 0;
-  }
-  function myKey() { return (me && me.user_id) || (user && user.id) || 'me'; }
-  function myNickname() {
-    var n = cleanName((me && me.display_name) || '');
-    if (!n && user && user.user_metadata) n = cleanName(user.user_metadata.name || '');
-    return n || '나';
-  }
-  /* 칩 차례 = 가족 명단 차례(joined_at 순). 가족이 아직 없으면 내 이름 하나. */
-  function roleList() {
-    if (members && members.length) {
-      return members.map(function (m) {
-        return { key: m.user_id, name: cleanName(m.display_name) || '가족',
-                 color: typeof m.color_index === 'number' ? m.color_index : 0,
-                 mine: m.user_id === myKey() };
-      });
-    }
-    return [{ key: myKey(), name: myNickname(), color: 0, mine: true }];
-  }
-  function roleByKey(key) {
-    if (key === ALL_KEY) return { key: ALL_KEY, name: '가족', color: null, mine: false };
-    var list = roleList();
-    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
-    return null;
-  }
-  /* 말풍선 칩 차례 = 'To. 가족' → 가족 명단(joined_at 순) */
-  function targetList() {
-    var out = [{ key: ALL_KEY, name: '가족', color: null, mine: false }];
-    return out.concat(roleList());
-  }
-  function targetName(key) {
-    var r = roleByKey(key);
-    return r ? r.name : '가족';
-  }
-  /* 이 받는 사람의 쪽지를 내가 받는 사람으로 볼 수 있는지 (NEW 배지·토스트 판단) */
-  function targetIsMine(key) {
-    if (key === ALL_KEY) return true;          /* To. 가족은 나에게도 온 쪽지 */
-    return key === myKey();
-  }
-  /* 이름만 보고 캐릭터를 고릅니다 — 엄마·아빠·딸·아들, 모르면 첫 사람은 엄마·나머지는 아들 */
-  function artFromName(name, idx) {
-    var n = String(name || '');
-    if (/엄마|어머니|맘|마미|모친/.test(n)) return 'mom';
-    if (/아빠|아버지|파파|부친/.test(n)) return 'dad';
-    if (/딸|언니|누나|여동생|소녀|공주/.test(n)) return 'girl';
-    if (/아들|남동생|아이|어린이|막내|첫째|둘째|셋째/.test(n)) return 'son';
-    return idx === 0 ? 'mom' : 'son';
-  }
-  function memberArt(key) {
-    if (key === ALL_KEY) {                                  /* To. 가족 — 쓴 사람(없으면 나) 캐릭터 */
-      var f = fromInfo(ALL_KEY);
-      key = (f && f.id) || myKey();
-    }
-    var ov = roleArts[key];
-    if (memberArtOk(ov)) return ov;                         /* 직접 고른 캐릭터가 먼저 */
-    var list = roleList();
-    for (var i = 0; i < list.length; i++) if (list[i].key === key) return artFromName(list[i].name, i);
-    return 'mom';
-  }
-  function firstRoleKey() { var l = targetList(); return l.length ? l[0].key : ALL_KEY; }
-  /* 제목은 To. {받는 사람}, 그 아래 작게 From. {쓴 사람} */
-  function questMeta(key) {
-    var r = roleByKey(key) || { key: ALL_KEY, name: '가족' };
-    var nm = r.name, isAll = r.key === ALL_KEY;
-    return {
-      id: r.key, name: nm, all: isAll, art: memberArt(r.key),
-      title: 'To. ' + nm,
-      edit: 'To. ' + nm,
-      empty: isAll
-        ? '가족 모두에게 남긴 쪽지가 아직 없어요'
-        : nm + '에게 남긴 쪽지가 아직 없어요',
-      to: isAll ? '가족 모두' : nm + '에게만'
-    };
-  }
-  /* 그 받는 사람 쪽지를 마지막으로 쓴 사람 (lines 의 by_name → 같은 저장이면 updated_by_name) */
-  function fromInfo(key) {
-    var ls = roleLines(key), best = null;
-    ls.forEach(function (l) {
-      if (!l.by_name) return;
-      if (!best || String(l.at || '') >= String(best.at || '')) best = l;
-    });
-    if (best) return { name: cleanName(best.by_name), id: best.by || null };
-    /* 이 칩이 마지막으로 저장된 묶음이면 남은 updated_by_name 을 씁니다 */
-    var latest = '';
-    ls.forEach(function (l) { if (String(l.at || '') > latest) latest = String(l.at || ''); });
-    if (latest && notices.updated_at && latest === String(notices.updated_at) && notices.updated_by_name)
-      return { name: cleanName(notices.updated_by_name), id: notices.updated_by || null };
-    return null;
-  }
-  function isMetaLine(l) { return !!(l && l.kind); }
-  var LEGACY_ROLE = ['mom', 'dad', 'son', 'girl'];     /* 예전 판이 lines 에 적던 역할 이름 */
-  function roleOfLine(l) {
-    if (!l || l.kind) return null;                    /* 설정 줄은 쪽지가 아니에요 */
-    if (l.role === ALL_KEY) return ALL_KEY;           /* To. 가족 */
-    var list = roleList(), i;
-    for (i = 0; i < list.length; i++) if (list[i].key === l.role) return list[i].key;
-    var k = l.role ? LEGACY_ROLE.indexOf(l.role) : -1;
-    if (k >= 0) return (list[k] || list[list.length - 1] || {}).key || null;   /* 예전 mom·dad·son → 명단 차례대로(모자라면 마지막 사람) */
-    if (l.role) return null;                          /* 이제 없는 가족의 쪽지는 숨겨요 */
-    return ALL_KEY;                                   /* role 이 없던 아주 예전 줄은 가족 몫 */
-  }
-  /* lines 안의 캐릭터 설정 줄을 읽어 칩·캐릭터·제목에 반영합니다 */
-  function applyRoleArts() {
-    roleArts = {};
-    var ls = notices.lines || [];
-    for (var i = 0; i < ls.length; i++) {
-      var l = ls[i];
-      if (l && l.kind === 'role_art' && l.arts && typeof l.arts === 'object') { roleArts = l.arts; break; }
-    }
-    var list = targetList(), keep = false;
-    for (var k = 0; k < list.length; k++) if (list[k].key === questRole) keep = true;
-    if (!keep) {                               /* 보던 받는 사람이 목록에 없으면 To. 가족으로 */
-      questRole = ALL_KEY;
-      try { localStorage.setItem(roleStoreKey(), questRole); } catch (e) {}
-    }
-    renderRoleChips();
-    if ($('#noteBub')) paintRole(questRole, { quiet: true });
-  }
-  function roleLines(role) {
-    return (notices.lines || []).filter(function (l) { return roleOfLine(l) === role; });
-  }
-  function roleIndexOf(role, k) {              /* 역할 안 k번째 줄의 notices.lines 전체 번호 */
-    var all = notices.lines || [], n = -1;
-    for (var i = 0; i < all.length; i++) {
-      if (roleOfLine(all[i]) !== role) continue;
-      n++;
-      if (n === k) return i;
-    }
-    return -1;
-  }
-  function roleStamp(role) {                    /* 이 받는 사람에게 마지막으로 쪽지가 적힌 시각 */
-    var st = '';
-    roleLines(role).forEach(function (l) { if (l.at && String(l.at) > st) st = String(l.at); });
-    return st;
-  }
-  function roleSeenKey(role) { return 'findme_quest_seen_' + (house ? house.id : 'none') + '_' + role; }
-  function roleSeenAt(role) {
-    try { return localStorage.getItem(roleSeenKey(role)) || ''; } catch (e) { return ''; }
-  }
-  /* NEW 배지 — 받는 사람에게만. 내가 쓴 쪽지도 새 소식이 아니에요. */
-  function roleUnseen(role) {
-    if (!targetIsMine(role)) return false;       /* 남에게 온 쪽지는 내 새 소식이 아니에요 */
-    var st = roleStamp(role);
-    if (!st) return false;
-    if (st <= roleSeenAt(role)) return false;
-    var f = fromInfo(role);
-    if (f && f.id && f.id === myKey()) return false;
-    return true;
-  }
-  function markRoleSeen(role) {
-    role = role || questRole;
-    var st = roleStamp(role);
-    if (st) { try { localStorage.setItem(roleSeenKey(role), st); } catch (e) {} }
-    paintNoticeBadge();
-    paintRoleChips();
-  }
-  function roleStoreKey() { return 'findme_quest_role_' + (house ? house.id : 'none'); }
-  function readQuestRole() {
-    try {
-      var r = localStorage.getItem(roleStoreKey()), list = targetList();
-      if (!members.length) return (r === ALL_KEY) ? ALL_KEY : (r || ALL_KEY);
-      for (var i = 0; i < list.length; i++) if (list[i].key === r) return r;
-      return ALL_KEY;
-    } catch (e) { return firstRoleKey(); }
-  }
-  function roleKeyOf(r) { return [r.item_id || '', r.name || '', r.text || ''].join('|'); }
-
-  /* 쪽지 카드 머리 — 받는 사람 제목(To. 가족 / To. 이름)만 깔끔하게
-     (NEW 배지·From. 표시는 2026-12-07 지선님 요청으로 걷어 냈습니다) */
-  function paintNoticeBadge() {
-    var b = $('#noteBub');
-    var meta = questMeta(questRole);
-    var t = $('#noteTitle'); if (t) t.textContent = meta.title;
-    if (b) b.setAttribute('aria-label', meta.title + ' 쪽지');
-  }
-
-  /* 받는 사람 칩 — To. 가족 · To. 이름. (가족이 아직 없으면 칩 줄은 숨깁니다) */
-  function renderRoleChips() {
-    var box = $('#roleChips');
-    if (!box) return;
-    var list = targetList();
-    box.hidden = list.length <= 1;
-    if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = list.map(function (m) {
-      var sel = m.key === questRole;
-      return '<button type="button" class="qrole' + (sel ? ' on' : '') + '" role="tab" aria-selected="' + (sel ? 'true' : 'false') + '"'
-        + ' data-qrole="' + esc(m.key) + '" aria-label="To. ' + esc(m.name) + ' 쪽지 보기">To. ' + esc(m.name) + '</button>';
-    }).join('');
-    paintRoleChips();
-  }
-
-  /* 칩 — 지금 보는 받는 사람만 진하게 (새 쪽지 점은 2026-12-07 걷어 냄) */
-  function paintRoleChips() {
-    var box = $('#roleChips');
-    if (!box) return;
-    targetList().forEach(function (m) {
-      var b = box.querySelector('[data-qrole="' + m.key + '"]');
-      if (!b) return;
-      var on = m.key === questRole;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-  }
-
-  /* 받는 사람을 바꿉니다 — 마당의 가족 그림은 그대로, 말풍선 제목·칩·NEW 배지만 함께 */
-  function paintRole(role, opts) {
-    if (roleByKey(role)) questRole = role;          /* 명단을 아직 못 불러왔으면 보던 그대로 */
-    else questRole = ALL_KEY;
-    paintNoticeBadge();
-    paintRoleChips();
-  }
-
-  function setQuestRole(role, opts) {
-    if (!roleByKey(role)) return;
-    if (role === questRole) { markRoleSeen(role); return; }   /* 같은 사람을 다시 누르면 새 점만 지워요 */
-    paintRole(role, opts);
-    try { localStorage.setItem(roleStoreKey(), questRole); } catch (e) {}
-    renderNotice();
-    markRoleSeen(questRole);
-  }
-
-  function readLocalNotices() {
-    try {
-      var raw = localStorage.getItem(noticeStoreKey());
-      if (!raw) return null;
-      var o = JSON.parse(raw);
-      return (o && Array.isArray(o.lines)) ? o : null;
-    } catch (e) { return null; }
-  }
-  function resetNotices() {
-    notices = { lines: [], updated_at: '', updated_by_name: '' };
-    noticesReady = true;
-    noticeOpen = false; noticeRows = []; noticePickRow = -1;
-    var lc = readLocalNotices();          /* 이 기기에 캐시된 역할 설정만 먼저 그려요 */
-    if (lc && lc.lines) notices = { lines: lc.lines.filter(isMetaLine), updated_at: '', updated_by_name: '' };
-    questRole = readQuestRole();
-    applyRoleArts();
-  }
-
-  /* ---- 읽기 (표가 있으면 서버, 없으면 이 기기) ---- */
-  async function loadNotices(opts) {
-    if (!sb || !house) return;
-    var hid = house.id;
-    var before = notices.updated_at;
-    var res = null;
-    try {
-      res = await sb.from('house_notices')
-        .select('house_id, lines, updated_by, updated_by_name, updated_at')
-        .eq('house_id', hid)
-        .maybeSingle();
-    } catch (e) {
-      res = { error: e };
-    }
-    if (!house || house.id !== hid) return;
-
-    var emsg = res && res.error ? String(res.error.message || res.error || '') : '';
-    if (emsg && /house_notices|PGRST205|schema cache|does not exist/i.test(emsg)) {
-      /* 표가 아직 없어요 → 이 기기에 적어 둔 공지로 조용히 동작 */
-      noticesReady = false;
-      var lc = readLocalNotices();
-      notices = lc || { lines: [], updated_at: '', updated_by_name: '' };
-      applyRoleArts();
-      renderNotice();
-      return;
-    }
-    if (emsg) return;   /* 네트워크 등 — 지금 보이는 공지를 그대로 둡니다 */
-
-    noticesReady = true;
-    var row = res && res.data;
-    if (row && Array.isArray(row.lines)) {
-      notices = { lines: row.lines, updated_at: row.updated_at || '', updated_by: row.updated_by || null, updated_by_name: row.updated_by_name || '' };
-      try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
-    } else {
-      var l2 = readLocalNotices();
-      notices = (l2 && (l2.lines || []).length) ? l2 : { lines: [], updated_at: '', updated_by_name: '' };
-    }
-    applyRoleArts();
-    renderNotice();
-
-    if (!(opts && opts.quiet === false) && before && notices.updated_at && before !== notices.updated_at && !document.hidden) {
-      var fresh = targetList().filter(function (m) { return roleUnseen(m.key); });
-      if (fresh.length === 1) showToast('💌 To. ' + fresh[0].name + ' 새 쪽지가 왔어요');
-      else if (fresh.length > 1) showToast('💌 새 쪽지가 ' + fresh.length + '개 왔어요');
-    }
-    ownPendingArt();
-  }
-
-  /* ---- 말풍선 그리기 ----
-     줄마다 맨 앞 ○ 를 누르면 완료 체크(✅)·줄 그음·한 사람 이름이 붙습니다.
-     집에 쪽지가 하나도 없으면(어느 받는 사람에게도) 하얀 쪽지 카드는 통째로 숨기고
-     마당을 짧게 줄여 우체통·강아지만 보이게 합니다. */
-  function houseHasNotes() {
-    var ls = notices.lines || [];
-    for (var i = 0; i < ls.length; i++) {
-      var l = ls[i];
-      if (isMetaLine(l)) continue;
-      if (!l.item_id && !l.name && !l.text) continue;
-      if (roleOfLine(l) === null) continue;      /* 이제 없는 가족 몫은 세지 않아요 */
-      return true;
-    }
-    return false;
-  }
-  var YARD_H = 220, YARD_H_EMPTY = 168;          /* 마당 svg 높이 (쪽지 없으면 짧게) */
-  function renderNotice() {
-    var list = $('#noteList');
-    if (!list) return;
-    var meta = questMeta(questRole);
-    var ttl = $('#noteTitle'); if (ttl) ttl.textContent = meta.title;
-
-    var has = houseHasNotes();
-    var bub = $('#noteBub');
-    if (bub) { bub.hidden = !has; bub.setAttribute('aria-label', meta.title + ' 쪽지'); }
-    var scene = $('#houseScene');
-    if (scene) scene.classList.toggle('yard-empty', !has);
-    var yard = $('#houseYard');
-    if (yard) {
-      var vb = '0 0 340 ' + (has ? YARD_H : YARD_H_EMPTY);
-      if (yard.getAttribute('viewBox') !== vb) yard.setAttribute('viewBox', vb);
-    }
-
-    var mine = roleLines(questRole);                     /* 지금 받는 사람의 줄만 */
-    var lines = mine.slice(0, NOTICE_MAX);
-    if (!lines.length) {
-      list.innerHTML = '<span class="nempty">' + esc(meta.empty) + '<br /><b>📮</b> 우체통을 눌러 첫 쪽지를 써 보세요</span>';
-    } else {
-      list.innerHTML = lines.map(function (l, k) {
-        var i = roleIndexOf(questRole, k);              /* notices.lines 안 전체 번호 */
-        var it = l.item_id ? findItem(l.item_id) : null;
-        var nm = (it && it.name) || l.name || '';
-        var chip = nm
-          ? (it
-              ? '<button type="button" class="nitem" data-open="' + esc(keyOf(it)) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(nm) + ' 위치 보기">' + esc(nm) + '</button>'
-              : '<span class="nitem">' + esc(nm) + '</span>')
-          : '';
-        var tx = l.text ? '<span class="ntxt">' + esc(l.text) + '</span>' : '';
-        if (!chip && !tx) return '';
-        var done = !!l.done;
-        var by = done && l.done_by
-          ? '<span class="nby"><i class="ndot mc' + (typeof l.done_color === 'number' ? l.done_color : 0) + '" aria-hidden="true"></i>' + esc(l.done_by) + ' ✓</span>'
-          : '';
-        var nr = lines.length > 1 ? (k + 1) : '';   /* 한 줄뿐이면 번호는 생략 */
-        return '<span class="nline' + (done ? ' done' : '') + '">'
-          + '<button type="button" class="ndone' + (done ? ' on' : '') + '" data-ndone="' + i + '"'
-            + ' aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="' + (k + 1) + '번 쪽지 ' + (done ? '완료 취소' : '완료 체크') + '">'
-            + (done ? '<span aria-hidden="true">✅</span>' : '') + '</button>'
-          + (nr ? '<span class="nno">' + nr + '.</span>' : '')
-          + '<span class="ntx">' + chip + tx + by + '</span></span>';
-      }).join('');
-    }
-    var clr = $('#noteClear');
-    if (clr) clr.hidden = !(mine.length && mine.every(function (l) { return !!l.done; }));
-    alignPaperLines();
-    paintNoticeBadge();
-    paintRoleChips();
-  }
-
-  /* 편지지 줄 — 카드의 줄무늬가 쪽지 한 줄 높이(23px)에 딱 맞도록 시작 위치를 맞춥니다 */
-  function alignPaperLines() {
-    var bub = $('#noteBub'), list = $('#noteList');
-    if (!bub || !list || bub.hidden) return;
-    var brd = parseFloat(getComputedStyle(bub).borderTopWidth) || 0;
-    var off = list.getBoundingClientRect().top - bub.getBoundingClientRect().top - brd;
-    if (!(off > 0)) off = 0;
-    bub.style.backgroundPositionY = (off % 23) + 'px';
-  }
-
-  /* ---- ○ 완료 체크 (누구든 체크할 수 있고, 가족 모두 같은 상태를 봅니다) ---- */
-  function toggleNoticeDone(i) {
-    var lines = (notices.lines || []).slice();
-    if (!lines[i]) return;
-    var role = roleOfLine(lines[i]);
-    var done = !lines[i].done;
-    var mine = (me && cleanName(me.display_name)) || suggestName() || '가족';
-    var line = {
-      role: role,
-      at: lines[i].at || '',
-      by: lines[i].by || null,
-      by_name: lines[i].by_name || null,
-      item_id: lines[i].item_id || null,
-      name: lines[i].name || null,
-      text: lines[i].text || '',
-      done: done,
-      done_by: done ? mine : null,
-      done_color: done ? (me && typeof me.color_index === 'number' ? me.color_index : nextColorIndex()) : null
-    };
-    lines[i] = line;
-    saveNotices(lines);              /* 화면 먼저, 서버에도 저장 */
-    if (done && roleLines(role).every(function (l) { return !!l.done; })) {
-      showToast(role === questRole ? '🎉 다 했어요!' : '🎉 To. ' + targetName(role) + ' 쪽지 모두 완료!');
-    }
-  }
-
-
-  /* ---- 가족 공지 받기 (Realtime + 20초 조회) ---- */
-  function startNoticeWatch() {
-    stopNoticeWatch();
-    renderNotice();
-    loadNotices({ quiet: true });
-    if (sb && house) {
-      try {
-        noticeChannel = sb.channel('findme-notices-' + house.id)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'house_notices', filter: 'house_id=eq.' + house.id },
-            function () { loadNotices({ quiet: true }); })
-          .subscribe(function () {});
-      } catch (e) { noticeChannel = null; }
-    }
-    noticeTimer = setInterval(function () {
-      if (document.hidden) return;
-      loadNotices({ quiet: true });
-    }, 20000);
-  }
-  function stopNoticeWatch() {
-    if (noticeTimer) { clearInterval(noticeTimer); noticeTimer = null; }
-    if (noticeChannel && sb) { try { sb.removeChannel(noticeChannel); } catch (e) {} }
-    noticeChannel = null;
-  }
-
-  /* ---- 고치기 시트 ---- */
-  /* 받는 사람 한 명의 지금 쪽지를 시트 줄로 */
-  function rowsForRole(role) {
-    return roleLines(role).slice(0, NOTICE_ROWS_MAX).map(function (l) {
-      var r = { role: role, at: l.at || '', by: l.by || '', by_name: l.by_name || '',
-                item_id: l.item_id || '', name: l.name || '', text: l.text || '',
-                done: !!l.done, done_by: l.done_by || '', done_color: typeof l.done_color === 'number' ? l.done_color : null };
-      r._orig = roleKeyOf(r);
-      return r;
-    });
-  }
-  /* 시트 맨 위 받는 사람 칩 — 마당 쪽지 카드가 숨겨져 있어도 여기서 바로 고를 수 있어요 */
-  function renderSheetRoles() {
-    var box = $('#sheetRoles');
-    if (!box) return;
-    var list = targetList();
-    box.hidden = list.length <= 1;            /* 가족이 나 혼자면 칩 줄은 숨김 */
-    if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = list.map(function (m) {
-      var sel = m.key === editorRole;
-      return '<button type="button" class="qrole' + (sel ? ' on' : '') + '" role="tab" aria-selected="' + (sel ? 'true' : 'false') + '"'
-        + ' data-srole="' + esc(m.key) + '" aria-label="To. ' + esc(m.name) + '에게 쓰기">To. ' + esc(m.name) + '</button>';
-    }).join('');
-  }
-  function paintSheetRoles() {
-    var box = $('#sheetRoles');
-    if (!box) return;
-    targetList().forEach(function (m) {
-      var b = box.querySelector('[data-srole="' + m.key + '"]');
-      if (!b) return;
-      var on = m.key === editorRole;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-  }
-  function paintEditorHead() {
-    var meta = questMeta(editorRole);
-    var h = $('#noticeTitle'); if (h) h.textContent = meta.edit + '에게 쓰기';
-    var hint = $('#noticeHint');
-    if (hint) hint.textContent = meta.all
-      ? 'To. 가족 — 집안 모두 받아요(내 폰은 빼고). 물건 이름을 누르면 그 자리가 바로 열려요.'
-      : 'To. ' + meta.name + ' — ' + meta.name + ' 폰에만 알림이 가요. 쪽지는 우리 집 가족 모두 볼 수 있어요.';
-    paintSheetRoles();
-  }
-  /* 시트에서 받는 사람 바꾸기 — 쓰던 줄은 받는 사람별로 잠시 맡아 둡니다 */
-  function setEditorRole(key) {
-    if (!roleByKey(key) || key === editorRole) return;
-    editorDrafts[editorRole] = noticeRows;
-    editorRole = key;
-    noticeRows = editorDrafts[key] ? editorDrafts[key] : rowsForRole(key);
-    if (!noticeRows.length) noticeRows.push({ role: key, at: '', item_id: '', name: '', text: '', done: false, done_by: '', done_color: null });
-    noticePickRow = -1;
-    paintEditorHead();
-    buildNoticeRows();
-  }
-  function openNoticeEditor(role) {
-    if (!house) return;
-    editorRole = roleByKey(role) ? role : (roleByKey(questRole) ? questRole : ALL_KEY);
-    editorDrafts = {};
-    noticeRows = rowsForRole(editorRole);
-    if (!noticeRows.length) noticeRows.push({ role: editorRole, at: '', item_id: '', name: '', text: '', done: false, done_by: '', done_color: null });
-    noticePickRow = -1;
-    noticeOpen = true;
-    paintEditorHead();
-    renderSheetRoles();
-    var foot = $('#noticeFoot');
-    if (foot) { foot.hidden = noticesReady; foot.textContent = '지금은 이 기기에만 저장돼요'; }
-    buildNoticeRows();
-    openSheetEl($('#noticeWrap'));
-    markRoleSeen(editorRole);
-  }
-
-  function closeNoticeEditor() {
-    if (!noticeOpen) return;
-    noticeOpen = false;
-    noticePickRow = -1;
-    var p = $('#noticePicker'); if (p) p.hidden = true;
-    closeSheetEl($('#noticeWrap'));
-  }
-
-  function buildNoticeRows() {
-    var box = $('#noticeRows');
-    if (!box) return;
-    box.innerHTML = noticeRows.map(function (r, i) {
-      var it = r.item_id ? findItem(r.item_id) : null;
-      var nm = (it && it.name) || r.name || '';
-      var pick = nm
-        ? '<button type="button" class="npick on" data-npick="' + i + '" title="고른 물건 바꾸기"><b>' + esc(nm) + '</b><i class="nx" aria-hidden="true">✕</i></button>'
-        : '<button type="button" class="npick" data-npick="' + i + '"><span aria-hidden="true">📦</span> 물건 고르기</button>';
-      return '<div class="nrow" data-row="' + i + '">'
-        + '<span class="nnum">' + (i + 1) + '</span>'
-        + '<div class="nrowbody"><div class="nrowtop">' + pick
-          + (r.done ? '<span class="ndonehint">✅ ' + esc(r.done_by || '완료') + ' 완료</span>' : '')
-        + '</div>'
-          + '<input class="ntext" type="text" data-ntext="' + i + '" maxlength="40" value="' + esc(r.text || '') + '"'
-          + ' placeholder="받는 사람에게 한마디 (예: 꺼내서 먹어)" aria-label="' + (i + 1) + '번 쪽지 내용" />'
-        + '</div>'
-        + '<button type="button" class="ndel" data-ndel="' + i + '" aria-label="' + (i + 1) + '번 줄 지우기">✕</button>'
-        + '</div>';
-    }).join('');
-    var add = $('#noticeAddRow');
-    if (add) add.disabled = noticeRows.length >= NOTICE_ROWS_MAX;
-    renderNoticePicker();
-  }
-
-  function onNoticeRowsClick(e) {
-    var del = e.target.closest('[data-ndel]');
-    if (del) {
-      var di = parseInt(del.getAttribute('data-ndel'), 10);
-      noticeRows.splice(di, 1);
-      if (!noticeRows.length) noticeRows.push({ role: questRole, at: '', item_id: '', name: '', text: '' });
-      noticePickRow = -1;
-      buildNoticeRows();
-      return;
-    }
-    var pick = e.target.closest('[data-npick]');
-    if (!pick) return;
-    var i = parseInt(pick.getAttribute('data-npick'), 10);
-    if (!noticeRows[i]) return;
-    if (e.target.closest('.nx')) {           /* 고른 물건 빼기 */
-      noticeRows[i].item_id = '';
-      noticeRows[i].name = '';
-      noticePickRow = -1;
-      buildNoticeRows();
-      return;
-    }
-    noticePickRow = (noticePickRow === i) ? -1 : i;
-    renderNoticePicker();
-  }
-
-  function onNoticeRowsInput(e) {
-    var t = e.target.closest('[data-ntext]');
-    if (!t) return;
-    var i = parseInt(t.getAttribute('data-ntext'), 10);
-    if (noticeRows[i]) noticeRows[i].text = t.value;
-  }
-
-  function addNoticeRow() {
-    if (noticeRows.length >= NOTICE_ROWS_MAX) return;
-    noticeRows.push({ role: editorRole, at: '', item_id: '', name: '', text: '' });
-    noticePickRow = -1;
-    buildNoticeRows();
-    var last = document.querySelector('#noticeRows [data-ntext="' + (noticeRows.length - 1) + '"]');
-    if (last) last.focus();
-  }
-
-  function hideNoticePicker() {
-    noticePickRow = -1;
-    renderNoticePicker();
-  }
-
-  function renderNoticePicker() {
-    var p = $('#noticePicker');
-    if (!p) return;
-    if (noticePickRow < 0) { p.hidden = true; p.innerHTML = ''; return; }
-    p.hidden = false;
-    var head = '<div class="npkhead"><span>' + (noticePickRow + 1) + '번 줄에 붙일 물건</span>'
-      + '<button type="button" data-npick-close="1">닫기</button></div>';
-    if (!items.length) {
-      p.innerHTML = head + '<div class="npkempty">아직 등록한 물건이 없어요.<br />물건을 먼저 등록하면 여기에 보여요.</div>';
-      return;
-    }
-    /* 물건 이름 태그만 — 방·세부 위치는 보여 주지 않고, 태그는 가로로 자연스럽게 줄바꿈 */
-    p.innerHTML = head + '<div class="npkwrap">' + items.slice().sort(byCreated).map(function (it) {
-      return '<button type="button" class="npk" data-npk="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 붙이기">'
-        + '<span class="npktag">' + esc(it.name) + '</span>'
-        + '</button>';
-    }).join('') + '</div>';
-  }
-
-  function onNoticePickerClick(e) {
-    if (e.target.closest('[data-npick-close]')) { noticePickRow = -1; renderNoticePicker(); return; }
-    var b = e.target.closest('[data-npk]');
-    if (!b) return;
-    var it = findItem(b.getAttribute('data-npk'));
-    if (!it || noticePickRow < 0) return;
-    noticeRows[noticePickRow].item_id = it.id;
-    noticeRows[noticePickRow].name = it.name;
-    noticePickRow = -1;
-    buildNoticeRows();
-  }
-
-  /* ---- 가족 캐릭터 (엄마·아빠·아들·딸 네 얼굴) ----
-     이름만 보고 자동으로 골라 두고, 마음에 안 들면 눌러서 바꿔요.
-     고른 값은 lines 의 { kind:'role_art', arts:{ [user_id]: 'mom'|'dad'|'son'|'girl' } } 한 줄로 가족 모두에게 저장됩니다. */
-  /* ---- 온보딩에서 고른 캐릭터는 집에 들어간 뒤 내 칩에 한 번만 씁니다 ---- */
-  var PENDING_ART = 'findme_char_pending';
-  function readPendingArt() { try { return localStorage.getItem(PENDING_ART) || ''; } catch (e) { return ''; } }
-  function clearPendingArt() { try { localStorage.removeItem(PENDING_ART); } catch (e) {} }
-  var obArt = '';
-  function paintObChar() {
-    var box = $('#obChar');
-    if (!box) return;
-    var typed = ($('#obMyName') && $('#obMyName').value) || '';
-    var cur = memberArtOk(obArt) ? obArt : artFromName(typed, 0);
-    box.innerHTML = MEMBER_ARTS.map(function (a) {
-      var on = cur === a.id;
-      return '<button type="button" class="rart' + (on ? ' on' : '') + '" data-obart="' + a.id + '"'
-        + ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + a.name + ' 캐릭터">'
-        + roleFaceSvg(a.id) + '<span>' + a.name + '</span></button>';
-    }).join('');
-  }
-  function ownPendingArt() {
-    var a = readPendingArt();
-    if (!a || !memberArtOk(a) || !house || !me || !noticesReady) return;
-    if (roleArts[me.user_id]) { clearPendingArt(); return; }
-    clearPendingArt();
-    setMemberArt(me.user_id, a);
-  }
-
-  var faceSeq = 0;
-  function roleFaceSvg(art, big) {
-    var id = 'rf' + (++faceSeq);
-    return '<svg class="rface' + (big ? ' big' : '') + '" data-role="' + art + '" viewBox="33 12 50 46" aria-hidden="true">'
-      + roleArtClip(id) + roleArt(art, 'qart-body-' + id) + '</svg>';
-  }
-  function charPicker(key, name) {
-    var cur = memberArt(key);
-    var faces = MEMBER_ARTS.map(function (a) {
-      var on = cur === a.id;
-      return '<button type="button" class="rart' + (on ? ' on' : '') + '" data-char="' + esc(key) + '" data-art="' + a.id + '"'
-        + ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(name) + ' 캐릭터 ' + a.name + '">'
-        + roleFaceSvg(a.id) + '<span>' + a.name + '</span></button>';
-    }).join('');
-    return '<div class="rfaces" role="group" aria-label="' + esc(name) + ' 캐릭터 고르기">' + faces + '</div>';
-  }
-  /* 캐릭터는 '우리 집 가족' 시트에서 내 것만 바꿉니다 (쪽지 시트의 🎨 칸은 없앰) */
-  function withRoleArts(lines, arts) {
-    var rest = (lines || []).filter(function (l) { return !isMetaLine(l); });
-    return [{ kind: 'role_art', arts: arts }].concat(rest);
-  }
-  var charSaving = false;
-  async function setMemberArt(key, art) {
-    if (!house || !key || !memberArtOk(art) || charSaving) return;
-    var next = {};
-    for (var k in roleArts) if (Object.prototype.hasOwnProperty.call(roleArts, k)) next[k] = roleArts[k];
-    next[key] = art;
-    charSaving = true;
-    try {
-      var nm = questMeta(key).name;
-      var ok = await saveNotices(withRoleArts(notices.lines, next), questRole);
-      applyRoleArts();
-      renderNotice();
-      if (famOpen) { pickChar = true; renderFam(); }
-      showToast(ok ? nm + ' 캐릭터를 바꿨어요' : '캐릭터를 이 기기에만 저장했어요');
-    } finally {
-      charSaving = false;
-    }
-  }
-  function onCharPick(e) {
-    var b = e.target.closest('[data-char]');
-    if (!b) return;
-    e.preventDefault();
-    setMemberArt(b.getAttribute('data-char'), b.getAttribute('data-art'));
-  }
-
-  async function saveNoticeFromSheet() {
-    if (!sb || !house) return;
-    var role = editorRole;
-    var meta = questMeta(role);
-    var now = new Date().toISOString();
-    /* 보낸 받는 사람의 쪽지를 마당에 바로 보이게 */
-    if (questRole !== role) {
-      questRole = role;
-      try { localStorage.setItem(roleStoreKey(), role); } catch (e) {}
-    }
-    var lines = noticeRows.map(function (r) {
-      var o = { role: role, at: r.at || '',
-                by: r.by || (user ? user.id : null), by_name: r.by_name || myNickname(),
-                item_id: r.item_id || null, name: r.name || null,
-                text: String(r.text || '').replace(/\s+/g, ' ').trim(),
-                done: !!r.done, done_by: r.done ? (r.done_by || null) : null,
-                done_color: r.done ? (typeof r.done_color === 'number' ? r.done_color : null) : null };
-      /* 새로 쓴 줄만 지금 시각·지금 쓴 사람 — 그대로 둔 줄은 처음 적힌 것을 지켜요 */
-      if (!o.at || (r._orig && r._orig !== roleKeyOf(o))) { o.at = now; o.by = user ? user.id : null; o.by_name = myNickname(); }
-      return o;
-    }).filter(function (l) { return !!l.item_id || !!l.text; }).slice(0, NOTICE_MAX);
-    var btn = $('#noticeSave');
-    if (btn) btn.disabled = true;
-    try {
-      var ok = await saveNotices(mergeRoleLines(role, lines), role);
-      closeNoticeEditor();
-      var who = meta.all ? '가족' : meta.name;
-      if (ok) showToast(lines.length ? who + '에게 쪽지를 보냈어요' : who + ' 쪽지를 지웠어요');
-      else showToast(who + ' 쪽지를 이 기기에만 저장했어요');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-
-  /* 지금 받는 사람의 줄만 갈아 끼우고 다른 사람 몫 줄은 그대로 둡니다 */
-  function mergeRoleLines(role, roleLines_) {
-    var all = notices.lines || [];
-    var stamp = notices.updated_at || new Date().toISOString();
-    var out = [], placed = false;
-    for (var i = 0; i < all.length; i++) {
-      var l = all[i];
-      if (isMetaLine(l)) { out.push(l); continue; }          /* 캐릭터 설정 줄은 그대로 */
-      if (roleOfLine(l) === role) {
-        if (!placed) { out = out.concat(roleLines_); placed = true; }
-        continue;
-      }
-      /* 예전 줄(role·at 이 없던 줄)에도 처음 적힌 시각을 붙여 둡니다 */
-      out.push(l.at ? l : {
-        role: roleOfLine(l), at: stamp, by: l.by || null, by_name: l.by_name || null,
-        item_id: l.item_id || null, name: l.name || null, text: l.text || '',
-        done: !!l.done, done_by: l.done_by || null,
-        done_color: typeof l.done_color === 'number' ? l.done_color : null
-      });
-    }
-    if (!placed) out = out.concat(roleLines_);
-    return out;
-  }
-
-  async function saveNotices(lines, role) {
-    var at = new Date().toISOString();
-    var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
-    var pushRole = role || questRole;
-    var pushBefore = {};                 /* 저장 전 이 받는 사람의 쪽지 — 새 줄인지 비교용 */
-    roleLines(pushRole).forEach(function (l) { pushBefore[questSign(l)] = 1; });
-    notices = { lines: lines, updated_at: at, updated_by: user ? user.id : null, updated_by_name: byName };
-    try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
-    applyRoleArts();
-    renderNotice();
-    if (!sb || !house) return false;
-    try {
-      var res = await sb.from('house_notices').upsert({
-        house_id: house.id,
-        lines: lines,
-        updated_by: user ? user.id : null,
-        updated_by_name: byName,
-        updated_at: at
-      }, { onConflict: 'house_id' }).select('house_id, lines, updated_at').single();
-      if (res && res.error) throw res.error;
-      noticesReady = true;
-      if (res && res.data && res.data.updated_at) notices.updated_at = res.data.updated_at;
-      var foot = $('#noticeFoot'); if (foot) foot.hidden = true;
-      markRoleSeen(role || questRole);      /* 내가 쓴 쪽지는 새 쪽지가 아니에요 */
-      renderNotice();
-      notifyQuest(pushRole, lines, pushBefore);   /* 🔔 같은 집 다른 가족 폰으로 */
-      return true;
-    } catch (e) {
-      var msg = String((e && (e.message || e.details)) || e || '');
-      if (/house_notices|PGRST205|schema cache|does not exist/i.test(msg)) {
-        noticesReady = false;
-        var f = $('#noticeFoot'); if (f) f.hidden = false;
-      }
-      return false;
-    }
   }
 
   /* ---------------------------------------------------------------- 시작 */

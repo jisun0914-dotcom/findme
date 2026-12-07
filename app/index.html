@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-13" />
+<link rel="stylesheet" href="styles.css?v=20261207-14" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -120,7 +120,7 @@
 
     <div class="obcard">
       <h3>나를 뭐라고 부를까요?</h3>
-      <p class="obs">'To. 이름' 칩에 이 이름이 보여요. 집에서 부르는 호칭으로 적어 주세요.</p>
+      <p class="obs">가족에게 보일 이름이에요. 집에서 부르는 호칭으로 적어 주세요.</p>
       <div class="field">
         <label for="obMyName">집에서 부르는 호칭 <span class="opt">(가족에게 보일 이름)</span></label>
         <input class="inp" id="obMyName" maxlength="12" placeholder="예) 엄마, 아빠, 유안" autocomplete="name" />
@@ -225,16 +225,7 @@
           <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
         </div>
         <div class="yardwrap">
-          <svg class="house hyard" id="houseYard" viewBox="0 0 340 220" aria-hidden="true"></svg>
-          <div class="yardnote" id="yardNote">
-            <div class="famwrap"><button type="button" class="mailbtn" id="mailBtn" aria-label="편지 쓰기" title="편지 쓰기"><svg class="house famart" id="yardMail" viewBox="-2 -42 128 148" aria-hidden="true"></svg></button></div>
-            <div class="nbub" id="noteBub" role="group" aria-label="To. 가족 쪽지">
-              <div class="qroles" id="roleChips" role="tablist" aria-label="받는 사람 고르기" hidden></div>
-              <div class="nhead"><span class="nttl" id="noteTitle">To. 가족</span><span class="nclear" id="noteClear" hidden>🎉 다 했어요!</span></div>
-              <div class="nlist" id="noteList" aria-live="polite"></div>
-              <button type="button" class="nedit" id="noteEdit" aria-label="쪽지 고치기" title="쪽지 고치기">✏️</button>
-            </div>
-          </div>
+          <svg class="house hyard" id="houseYard" viewBox="0 0 340 150" aria-hidden="true"></svg>
         </div>
       </div>
       <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 물건을 <b>꾹 눌러</b> 다른 방으로 옮길 수 있어요</p>
@@ -321,31 +312,6 @@
 
     <div class="sheetfoot" id="sheetFoot">
       <button type="submit" class="btn primary" id="saveBtn">저장하기</button>
-    </div>
-  </form>
-</div>
-
-<!-- =====================================================================
-     받는 사람에게 쓰기
-     · 한 줄 = 공지 하나. 그 줄에 우리 집 물건을 골라 붙이면
-       말풍선에서 그 물건 이름을 눌러 바로 위치를 열 수 있어요.
-     ===================================================================== -->
-<div class="sheetwrap" id="noticeWrap" hidden>
-  <div class="backdrop" data-close-notice></div>
-  <form class="sheet nsheet" id="noticeForm" autocomplete="off">
-    <div class="grab"></div>
-    <div class="sheethead">
-      <h2 id="noticeTitle">To. 가족에게 쓰기</h2>
-      <button type="button" class="xbtn" data-close-notice aria-label="닫기">✕</button>
-    </div>
-    <p class="nhint" id="noticeHint">물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.</p>
-    <div class="qroles nqroles" id="sheetRoles" role="tablist" aria-label="받는 사람 고르기" hidden></div>
-    <div class="nrows" id="noticeRows"></div>
-    <div class="nrowadd"><button type="button" class="naddrow" id="noticeAddRow"><span aria-hidden="true">＋</span> 한 줄 더 쓰기</button></div>
-    <div class="npicker" id="noticePicker" hidden></div>
-    <p class="nfoot" id="noticeFoot" hidden></p>
-    <div class="sheetfoot">
-      <button type="submit" class="btn primary" id="noticeSave">쪽지 보내기</button>
     </div>
   </form>
 </div>
@@ -490,6 +456,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-13"></script>
+<script src="app.js?v=20261207-14"></script>
 </body>
 </html>
