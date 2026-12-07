@@ -115,7 +115,7 @@ def page(title, body, active, root_prefix="", app_mode=False):
 <header class="top">
   <div class="inner">
     <div class="badge">{EYE_SVG}</div>
-    <div class="brand">찾아줘<small>FIND ME · 우리 집 물건 지도</small></div>
+    <div class="brand">찾아줘<small>FIND ME · 물건 지도 & 가족 퀘스트</small></div>
     <nav class="nav">
       {home_link}
       <a href="{root_prefix}privacy-policy.html" class="{'on' if active == 'privacy' else ''}">개인정보처리방침</a>
@@ -139,31 +139,49 @@ def page(title, body, active, root_prefix="", app_mode=False):
 
 
 HOME = f"""
+
 <div class="hero">
   <img class="icon" src="assets/app-icon-512.png" alt="찾아줘 앱 아이콘" />
   <h1>찾아줘</h1>
-  <p>가족이 함께 찾고, 사진으로 기억하는<br /><b>우리 집 물건 지도</b>.</p>
+  <p>“엄마, 이거 어딨어?”부터 “이거 좀 해 줘!”까지<br /><b>우리집 물건 지도 &amp; 가족 퀘스트</b>.</p>
   <div class="pill">Google Play 출시 준비 중</div>
   <div class="btnrow">
     <a class="btn" href="#features">어떤 앱인가요</a>
+    <a class="btn ghost" href="app/">웹에서 써보기</a>
     <a class="btn ghost" href="privacy-policy.html">개인정보처리방침</a>
   </div>
 </div>
 
 <h2 id="features">우리 집을 지도처럼</h2>
 <p>여권, 차키, 충전기, 상비약. 집 안 어딘가에 두었는데 아무도 기억하지 못하는 물건들.
-찾아줘는 <b>방마다 무엇을 어디에 두는지</b> 가족이 함께 적어 두는 앱입니다.</p>
+찾아줘는 <b>방마다 무엇을 어디에 두는지</b> 가족이 함께 적어 두는 앱입니다.
+“이거 좀 해 줘” 같은 심부름은 <b>가족 퀘스트</b>에 한 줄 적어 두고요.</p>
 
 <div class="cards">
   <div class="card"><div class="em">🏠</div><b>집 모양 지도</b>
     <p>우리 집을 그림으로 그렸어요. 방을 누르면 그 방에 있는 물건이 칩으로 모입니다.</p></div>
   <div class="card"><div class="em">👨‍👩‍👧</div><b>가족이 함께</b>
     <p>초대 코드 하나로 가족이 같은 집을 봅니다. 누가 등록했는지 색으로 구분돼요.</p></div>
+  <div class="card"><div class="em">✅</div><b>가족 퀘스트</b>
+    <p>엄마·아빠·아이 캐릭터마다 심부름 한 줄. 다 하면 완료 체크, 가족 모두 같은 화면에서 봐요.</p></div>
   <div class="card"><div class="em">📷</div><b>사진으로 등록</b>
     <p>서랍을 열고 사진만 찍으면, AI가 물건 이름과 자세한 위치를 읽어 채워 줍니다.</p></div>
   <div class="card"><div class="em">🔎</div><b>이름으로 바로 찾기</b>
     <p>“충전기”라고 검색하면 어느 방, 몇 번째 칸인지 한 번에 알려 줘요.</p></div>
+  <div class="card"><div class="em">🎤</div><b>말로 찾기</b>
+    <p>“여권 어디 있어?” 하고 물으면 방을 열어 주고, “안방 서랍에 있어”라고 하면 등록까지.</p></div>
 </div>
+
+<h2 id="quests">가족 퀘스트, 같이 하면 더 쉬워요</h2>
+<p>집 지도 마당에 가족 캐릭터가 서 있고, 그 옆 말풍선에 그 사람의 퀘스트가 적힙니다.
+“분리수거 내놓기”, “우유 사 오기”처럼 심부름을 한 줄 적어 두면, 가족 모두가 같은 화면에서 봐요.</p>
+<ul>
+  <li><b>함께 쓰는 가족</b>에 들어온 사람이 그대로 퀘스트 칩이 됩니다. 이름을 보면 <b>엄마·아빠·아들·딸</b> 캐릭터를 알아서 골라 주고, 직접 바꿀 수도 있어요.</li>
+  <li>퀘스트에 <b>우리 집 물건</b>을 붙여 두면, 그 이름을 누르는 순간 위치가 열립니다.</li>
+  <li>다 하면 <b>○ 완료 체크</b>. 누가 체크했는지 이름과 색이 남고, 한 사람 몫을 다 채우면 <b>🎉 오늘 퀘스트 클리어!</b></li>
+  <li>가족이 새 퀘스트를 적으면 <b>NEW</b> 표시가 뜨고, 모두의 화면에 바로 반영됩니다.</li>
+</ul>
+<blockquote><p>찾는 일도, 시키는 일도 한곳에. 엄마·아빠·아이 각자의 말풍선이 우리 집 마당에 나란히 서요.</p></blockquote>
 
 <h2>화면 미리보기</h2>
 <div class="shots">
@@ -178,10 +196,11 @@ HOME = f"""
   <li><b>로그인</b>은 Google 계정 하나로 합니다. 별도 비밀번호를 만들지 않습니다.</li>
   <li><b>무료</b>로 시작합니다. 출시 후 유료 기능이 생기면 미리 안내드립니다.</li>
   <li><b>계정 삭제</b>는 앱 안에서 바로 할 수 있습니다. → <a href="account-deletion.html">계정 삭제 안내</a></li>
-  <li>문의: <a href="mailto:{CONTACT}">{CONTACT}</a></li>
+  <li>문의: <a href="mailto:jisun0914@naver.com">jisun0914@naver.com</a></li>
 </ul>
 
 <blockquote><p>찾아줘는 가족이 직접 적어 둔 기록을 보여 주는 앱입니다. 물건의 위치를 자동으로 추적하거나, 집 안의 위치 정보를 수집하지 않습니다.</p></blockquote>
+
 """
 
 PRIVACY = f"""
@@ -437,7 +456,7 @@ DELETE = f"""
 """
 
 PAGES = [
-    ("index.html", "찾아줘 👀 · 우리 집 물건 지도", HOME, "home"),
+    ("index.html", "찾아줘 👀 · 우리집 물건 지도 & 가족 퀘스트", HOME, "home"),
     ("privacy-policy.html", "개인정보처리방침 | 찾아줘", PRIVACY, "privacy"),
     ("terms-of-service.html", "이용약관 | 찾아줘", TERMS, "terms"),
     ("account-deletion.html", "계정 삭제 안내 | 찾아줘", DELETE, "delete"),
