@@ -655,24 +655,27 @@ section.panel{margin-top:18px;min-width:0}
 /* ---------- 마당 멍멍이 한 줄 말풍선 ---------- */
 .housescene .yardwrap{position:relative;z-index:4;margin-top:0}
 .housescene .hyard{display:block;width:100%;height:auto}
-.pupnote{position:absolute;left:42%;right:2.5%;bottom:40%;display:block;text-align:left;padding:6px 17px 6px 10px;background:var(--card);border:2px solid var(--ink);border-radius:15px;box-shadow:2px 3px 0 var(--line-strong);font-family:var(--font-d);font-size:11.5px;line-height:1.28;color:var(--ink);letter-spacing:-.2px;cursor:pointer;transform-origin:4% 92%}
+.pupnote{position:absolute;left:25%;right:9.7%;bottom:40%;display:block;text-align:left;padding:8px 19px 8px 12px;background:var(--ink);border:0;border-radius:12px;box-shadow:2px 3px 0 var(--line-strong);font-family:var(--font-d);font-size:11.5px;line-height:1.28;color:var(--ink);letter-spacing:-.2px;cursor:pointer;transform-origin:2% 92%}
 .pupnote.pop{animation:pupnotePop .46s cubic-bezier(.2,1.5,.45,1)}
 .pupnote:active{transform:scale(.97)}
-.pupnote-txt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+.pupnote-txt{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
 .pupnote.empty .pupnote-txt{color:var(--ink-mute);font-size:11px}
-/* 꼬리 — 말풍선 왼쪽에서 강아지 쪽(왼쪽 아래)을 향합니다 */
-.pupnote::before,.pupnote::after{content:"";position:absolute;border-top:8px solid transparent;border-bottom:8px solid transparent}
-.pupnote::before{left:-12px;bottom:9px;border-right:12px solid var(--ink)}
-.pupnote::after{left:-8.2px;bottom:10.6px;border-top:6.2px solid transparent;border-bottom:6.2px solid transparent;border-right:9px solid var(--card)}
+/* 말풍선 테두리 — 바깥은 잉크 한 덩어리, 안쪽은 카드색을 2px 들여 덮어 테두리를 만듭니다.
+   꼬리도 같은 방식(잉크 다이아 + 카드 다이아)이라 이음선이 1px도 생기지 않습니다. */
+.pupnote-bg{position:absolute;inset:2px;border-radius:10px;background:var(--card);display:block;pointer-events:none}
+/* 꼬리 — 45° 돌린 정사각형 두 장(잉크 14px · 카드 11.17px)을 같은 중심에 두어 테두리 두께가 일정합니다 */
+.pupnote::before,.pupnote::after{content:"";position:absolute;transform:rotate(45deg)}
+.pupnote::before{left:-4.1px;bottom:6px;width:14px;height:14px;background:var(--ink)}
+.pupnote::after{left:-2.686px;bottom:7.414px;width:11.17px;height:11.17px;background:var(--card)}
 /* 작은 ✏️ 힌트 — 눌러서 고칠 수 있다는 표시 */
 .pupnote-pen{position:absolute;right:-10px;top:-10px;width:19px;height:19px;border-radius:50%;background:var(--butter);border:1.6px solid var(--ink);display:grid;place-items:center;font-size:9px;line-height:1;box-shadow:1px 1px 0 var(--line-strong)}
 @keyframes pupnotePop{0%{opacity:.3;transform:scale(.9)}60%{opacity:1;transform:scale(1.035)}100%{opacity:1;transform:scale(1)}}
 @media (max-width:380px){
-  .pupnote{font-size:11px;padding:5px 15px 5px 9px}
+  .pupnote{font-size:11px;padding:7px 17px 7px 11px}
   .pupnote.empty .pupnote-txt{font-size:10.5px}
 }
 @media (max-width:345px){
-  .pupnote{font-size:10.8px;padding:5px 14px 5px 9px}
+  .pupnote{font-size:10.8px;padding:7px 16px 7px 11px}
 }
 
 /* ---------- 멍멍이 한마디 시트 ---------- */

@@ -909,21 +909,21 @@
       var x=p[0], y=p[1];
       out.push('<path class="tuft" d="M'+x+' '+y+'q-3 -7 -6 -10M'+x+' '+y+'q0 -8 1 -12M'+x+' '+y+'q3 -6 7 -9"/>');
     });
-    /* 꽃 */
-    [[84,52],[38,96],[76,126],[150,138],[206,120],[300,118],[324,140],[28,64]].forEach(function (p) {
+    /* 꽃 (강아지가 앉을 왼쪽 아래 자리는 비워 둡니다) */
+    [[84,52],[26,117],[106,133],[150,138],[206,120],[300,118],[324,140],[28,60]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
-    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 가족 한마디를 남기는 시트가 열립니다) */
-    out.push('<g class="pup-tap" data-pup="1">' + pupArt(118, 124, 1.8) + '</g>');
+    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 모두에게 한마디 남기는 시트가 열립니다) */
+    out.push('<g class="pup-tap" data-pup="1">' + pupArt(61, 124, 1.8) + '</g>');
     return out.join('');
   }
   /* ================================================== 마당 멍멍이 한 줄 말풍선
-     · 마당 강아지 옆 말풍선에 가족이 남긴 한 줄만 띄웁니다.
+     · 마당 강아지 옆 말풍선에 모두가 남긴 한 줄만 띄웁니다.
      · 저장은 이미 있는 house_notices 표를 그대로 씁니다 (새 SQL 없음):
        lines 배열 안 { kind:'pup_line', text, by, by_name, at } 한 줄.
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
-  var PUP_DEFAULT = '가족에게 한마디 남겨 보세요';
+  var PUP_DEFAULT = '모두에게 한마디 남겨 보세요';
   var PUP_MAX = 40;
 
   function pupStoreKey() { return 'findme_pupline_' + (house ? house.id : 'none'); }
@@ -947,8 +947,8 @@
     btn.classList.toggle('empty', !t);
     btn.setAttribute('aria-label', t
       ? '멍멍이 말풍선 · ' + t + ' · 눌러서 고치기'
-      : '멍멍이 말풍선 · 가족에게 한마디 남기기');
-    /* 한 줄이 바뀌면 말풍선이 살짝 톡 튀어 오릅니다 (가족이 새로 남긴 걸 알아채기 쉽게) */
+      : '멍멍이 말풍선 · 모두에게 한마디 남기기');
+    /* 한 줄이 바뀌면 말풍선이 살짝 톡 튀어 오릅니다 (누가 새로 남긴 걸 알아채기 쉽게) */
     if (t !== lastPupShown) {
       lastPupShown = t;
       btn.classList.remove('pop');
@@ -1073,14 +1073,14 @@
   async function submitPup() {
     var inp = $('#pupInput');
     var v = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim().slice(0, PUP_MAX);
-    if (!v) { showToast('가족에게 남길 한마디를 적어 주세요'); if (inp) inp.focus(); return; }
+    if (!v) { showToast('모두에게 남길 한마디를 적어 주세요'); if (inp) inp.focus(); return; }
     var saveBtn = $('#pupSave');
     if (saveBtn) saveBtn.disabled = true;
     try {
       var st = await savePup(v);
       if (st === 'error') { showToast('한마디를 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
       closePupSheet();
-      showToast(st === 'local' ? '이 기기에 한마디를 남겼어요' : '가족에게 한마디를 남겼어요 🐾');
+      showToast(st === 'local' ? '이 기기에 한마디를 남겼어요' : '모두에게 한마디를 남겼어요 🐾');
     } finally {
       if (saveBtn) saveBtn.disabled = false;
     }
