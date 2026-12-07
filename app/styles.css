@@ -10,6 +10,7 @@
   --line:#F1E3CA; --line-strong:#E4D1AE;
   --accent:#FF7A59; --accent-deep:#E75F3D; --accent-soft:#FFE6DE;
   --sage:#3C8D73; --sage-deep:#2E6F5B; --sage-soft:#E1F0E9;
+  --mint:#E0F1E5; --mint-deep:#C7E5D1;
   --butter:#FFF3D6; --butter-deep:#FFE6B3;
   --room:#FFF6E1; --room-sel:#FFE9C2; --wall:#FFFDF8;
   --roof:#FF8B69; --roof-shade:#EF6E4B; --roof-line:#C9522F; --roof-shine:#FFF3E2;
@@ -33,6 +34,7 @@
     --line:#392D24; --line-strong:#4C3D31;
     --accent:#FF8E6E; --accent-deep:#FFA184; --accent-soft:#3E2A22;
     --sage:#79C6AA; --sage-deep:#9BD9C1; --sage-soft:#22382F;
+    --mint:#24382C; --mint-deep:#2E4A39;
     --butter:#3A2E22; --butter-deep:#4B3A28;
     --room:#2E2620; --room-sel:#40311F; --wall:#241D18;
     --roof:#C4603E; --roof-shade:#A9502F; --roof-line:#8C3D26; --roof-shine:#FFD9BE;
@@ -275,23 +277,26 @@ section.panel{margin-top:18px;min-width:0}
 .btn.primary:active{box-shadow:0 1px 0 var(--ink)}
 .btn.ghost{background:var(--card)}
 
-/* ---------- 위쪽 액션 줄: ＋ 물건 등록(넓게) · 🎤 아이콘만 ---------- */
-.actrow .addfab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;align-items:center;justify-content:center;gap:5px;flex:1 1 auto;min-width:0;font-family:var(--font-d);font-size:clamp(14px,4vw,15.5px);line-height:1;padding:14px 14px;border-radius:18px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);white-space:nowrap;letter-spacing:-.3px;transition:transform .12s,box-shadow .12s}
+/* ---------- 위쪽 액션 줄: ＋ 물건 등록 · 🎤 말로 찾아줘 (두 버튼 한 줄) ---------- */
+.actrow .addfab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;align-items:center;justify-content:center;gap:5px;flex:1 1 0;min-width:0;font-family:var(--font-d);font-size:clamp(13.5px,3.85vw,15px);line-height:1;padding:14px 10px;border-radius:18px;background:var(--accent);color:#20130E;border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);white-space:nowrap;letter-spacing:-.3px;transition:transform .12s,box-shadow .12s}
 .actrow .addfab:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .actrow .addfab .plus{font-size:17px;line-height:1;margin-top:-1px}
-/* 말로 등록·찾기·옮기기 — 아이콘만 */
-.actrow .fabmic{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:52px;padding:0;font-family:var(--font-d);font-size:21px;line-height:1;border-radius:18px;background:var(--butter);color:var(--ink);border:2px solid var(--accent-deep);box-shadow:0 3px 0 var(--line-strong);transition:transform .12s,box-shadow .12s,background .15s,border-color .15s}
-.actrow .fabmic .fm-ico{font-size:21px;line-height:1}
-.actrow .fabmic:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-strong);background:var(--accent-soft)}
-.actrow .fabmic.on{background:var(--accent-soft);border-color:var(--accent);animation:micPulse 1.2s ease-out infinite}
+/* 말로 찾아줘 — 누르면 그대로 음성 인식이 시작됩니다 */
+.actrow .fabmic{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;align-items:center;justify-content:center;gap:5px;flex:1 1 0;width:auto;min-width:0;padding:14px 10px;font-family:var(--font-d);font-size:clamp(13.5px,3.85vw,15px);line-height:1;border-radius:18px;background:var(--mint);color:var(--ink);border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);white-space:nowrap;letter-spacing:-.3px;transition:transform .12s,box-shadow .12s,background .15s,border-color .15s}
+.actrow .fabmic .fm-ico{font-size:17px;line-height:1}
+.actrow .fabmic .fm-lbl{overflow:hidden;text-overflow:ellipsis}
+.actrow .fabmic:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink);background:var(--mint-deep)}
+.actrow .fabmic.on{background:var(--sage);color:#fff;border-color:var(--ink);animation:micPulse 1.2s ease-out infinite}
+@media (prefers-color-scheme: dark){.actrow .fabmic.on{color:#12231B}}
 /* 검색 결과를 닫고 지도로 */
 .schback{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto;padding:6px 11px;border-radius:999px;border:1.5px solid var(--line-strong);background:var(--card);font-family:var(--font-d);font-size:11.5px;line-height:1;color:var(--ink-sub);box-shadow:0 2px 0 var(--line-strong);white-space:nowrap}
 .schback:active{transform:translateY(1px);box-shadow:0 1px 0 var(--line-strong)}
 @media (max-width:345px){
   .actrow{gap:6px}
-  .actrow .addfab{font-size:14px;padding:13px 10px}
-  .actrow .fabmic{width:46px;font-size:19px}
-  .actrow .fabmic .fm-ico{font-size:19px}
+  .actrow .addfab{font-size:13px;padding:13px 6px;gap:3px}
+  .actrow .fabmic{font-size:13px;padding:13px 6px;gap:3px}
+  .actrow .fabmic .fm-ico{font-size:15px}
+  .actrow .addfab .plus{font-size:15px}
 }
 
 /* ---------- sheet ---------- */
@@ -577,7 +582,7 @@ section.panel{margin-top:18px;min-width:0}
 .aicands{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 
 /* ---------- 말로 등록·찾기 (음성) ---------- */
-@keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(255,122,89,.45)}70%{box-shadow:0 0 0 9px rgba(255,122,89,0)}100%{box-shadow:0 0 0 0 rgba(255,122,89,0)}}
+@keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(60,141,115,.5)}70%{box-shadow:0 0 0 9px rgba(60,141,115,0)}100%{box-shadow:0 0 0 0 rgba(60,141,115,0)}}
 .vbar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;background:var(--card);border:1.5px solid var(--line-strong);border-radius:14px;font-size:12.5px;color:var(--ink-sub);box-shadow:var(--shadow);animation:fadein .16s ease}
 .vbar[hidden]{display:none}
 .vbar .vdot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:0 0 auto;animation:vdot 1s ease-in-out infinite}

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-06" />
+<link rel="stylesheet" href="styles.css?v=20261207-07" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -198,8 +198,9 @@
     <button type="button" class="addfab" id="fab" aria-label="물건 등록">
       <span class="plus" aria-hidden="true">＋</span> 물건 등록
     </button>
-    <button type="button" class="fabmic" id="fabMic" aria-label="말로 물건 등록·찾기·옮기기" title="말로 등록·찾기·옮기기">
+    <button type="button" class="fabmic" id="fabMic" aria-label="말로 찾아줘 · 말로 물건 등록·찾기·옮기기" title="말로 등록·찾기·옮기기">
       <span class="fm-ico" aria-hidden="true">🎤</span>
+      <span class="fm-lbl">말로 찾아줘</span>
     </button>
   </div>
   <div class="vbar" id="vSearchBar" hidden role="status" aria-live="polite">
@@ -223,7 +224,7 @@
         <button type="button" class="mapedit" id="roomEdit" aria-label="방 편집"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5 18.5 9.5"/></svg>방 편집</button>
       </div>
       <div class="housescene" id="houseScene">
-        <svg class="house htop" id="houseTop" viewBox="0 0 340 136" aria-hidden="true"></svg>
+        <svg class="house htop" id="houseTop" viewBox="0 0 340 106" aria-hidden="true"></svg>
         <div class="wallbox">
           <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
         </div>
@@ -504,6 +505,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-06"></script>
+<script src="app.js?v=20261207-07"></script>
 </body>
 </html>

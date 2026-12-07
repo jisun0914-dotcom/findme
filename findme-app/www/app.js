@@ -921,6 +921,12 @@
 
   /* 지붕 실루엣에 처마 끝단을 한 덩어리로 붙여 이음선이 생기지 않게 한다 */
   var ROOF_D='M8 112 L152 24 Q170 9 188 24 L332 112 L334.5 112 Q339 112 339 117 Q339 122 334 122 H6 Q1 122 1 117 Q1 112 5.5 112 Z';
+  /* 지붕 세로 높이 35% 슬림 — 지붕·굴뚝만 세로로 0.65배(처마 아래 y=112 기준) 눌러
+     꼭대기 9 → 13.05, 처마 112 → 80 으로 올립니다. 방 지도(벽·마당)는 그대로라
+     화면 위쪽에서 지도가 차지하는 자리가 그만큼 넓어집니다. (viewBox 136 → 106) */
+  var ROOF_K=0.65, ROOF_Y0=112, EAVE_Y=80;
+  var ROOF_DY=EAVE_Y-ROOF_K*ROOF_Y0;   /* 7.2 — 처마 아래(y=112)를 y=80 으로 올리는 이동값 */
+  var ROOF_XF='translate(0,'+ROOF_DY.toFixed(2)+') scale(1,'+ROOF_K+')';
   function cloudPuff(x,y,sc){
     return '<g class="cloud" transform="translate('+x+','+y+') scale('+sc+')">'
       +'<ellipse cx="0" cy="0" rx="17" ry="8.5"/><ellipse cx="13" cy="4" rx="12" ry="6.5"/>'
@@ -966,13 +972,15 @@
       +'<clipPath id="roofClip"><path d="'+ROOF_D+'"/></clipPath>'
       +'</defs>');
     /* 구름 */
-    out.push(cloudPuff(52,56,0.95));
-    out.push(cloudPuff(296,42,0.8));
-    out.push(cloudPuff(302,88,0.55));
-    /* 굴뚝 연기 */
-    out.push('<circle class="smoke" cx="268" cy="22" r="4.4"/>');
-    out.push('<circle class="smoke s2" cx="278" cy="13" r="3.4"/>');
-    out.push('<circle class="smoke s3" cx="264" cy="6" r="2.8"/>');
+    out.push(cloudPuff(44,40,0.85));
+    out.push(cloudPuff(312,32,0.7));
+    out.push(cloudPuff(28,62,0.5));
+    /* 굴뚝 연기 — 낮아진 굴뚝 끝 바로 위에서 피어오릅니다 */
+    out.push('<circle class="smoke" cx="268" cy="18" r="4.4"/>');
+    out.push('<circle class="smoke s2" cx="278" cy="11" r="3.4"/>');
+    out.push('<circle class="smoke s3" cx="264" cy="5" r="2.8"/>');
+    /* 지붕·굴뚝은 한 덩어리로 세로 0.65배 */
+    out.push('<g transform="'+ROOF_XF+'">');
     /* 굴뚝 */
     out.push('<rect class="chimney" x="253" y="33" width="26" height="54" rx="5"/>');
     out.push('<rect class="chimney" x="247" y="26" width="38" height="11" rx="4"/>');
@@ -986,12 +994,13 @@
       for(var x=off;x<340;x+=step) sh+='<path class="roof-line" d="M'+x+' '+pr[0]+'V'+pr[1]+'"/>';
     });
     out.push('<g clip-path="url(#roofClip)">'+sh+'</g>');
-    /* 처마 널 (지붕 아래 띠) — 벽 위쪽 테두리를 덮습니다 */
+    /* 처마 널 (지붕 아래 띠) — 벽 위쪽 테두리를 덮습니다 (지붕과 같은 좌표계) */
     out.push('<g clip-path="url(#roofClip)"><rect class="eave-band" x="0" y="111.6" width="340" height="10.4"/></g>');
     out.push('<path class="roof-shine" d="M64 92 L110 64"/>');
     out.push('<path class="roof-shine" d="M232 74 L268 96" style="opacity:.18"/>');
+    out.push('</g>');
     /* 처마 그늘 */
-    out.push('<rect class="eaveshadow" x="26" y="122" width="288" height="12" rx="4"/>');
+    out.push('<rect class="eaveshadow" x="26" y="'+(EAVE_Y+6.5)+'" width="288" height="8" rx="3"/>');
     return out.join('');
   }
 
