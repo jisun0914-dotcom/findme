@@ -914,7 +914,7 @@
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
     /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 모두에게 한마디 남기는 시트가 열립니다) */
-    out.push('<g class="pup-tap" data-pup="1">' + pupArt(61, 124, 1.8) + '</g>');
+    out.push('<g class="pup-tap" data-pup="1">' + pupArt(58, 131, 1.8) + '</g>');
     return out.join('');
   }
   /* ================================================== 마당 멍멍이 한 줄 말풍선
@@ -938,12 +938,54 @@
     } catch (e) { return null; }
   }
 
+  /* ---- 말풍선 모양: 크기에 맞춰 알약 + 삐죽 꼬리를 한 붓(path)으로 그립니다.
+     테두리를 면이 아니라 stroke 로 그리니 꼬리와 본체가 어긋나지 않습니다. */
+  var lastPupShape = '';
+  function drawPupBubble() {
+    var btn = $('#pupNote');
+    if (!btn) return;
+    var svg = btn.querySelector('.pupnote-shape');
+    if (!svg) return;
+    /* offsetWidth/Height — 팝 애니메이션(transform)에 흔들리지 않는 실제 크기 */
+    var w = btn.offsetWidth, h = btn.offsetHeight;
+    if (!w || !h) return;
+    var key = w + 'x' + h;
+    if (key === lastPupShape) return;
+    /* 말풍선이 작을수록 꼬리도 조금 작게 (320px 에서 과해 보이지 않게) */
+    var n = function (v) { return Math.round(v * 100) / 100; };
+    var k = Math.max(0.78, Math.min(1, w / 212));
+    var m = 1;                                  /* 테두리 2px 가 잘리지 않게 1px 안쪽 */
+    var R = Math.min(17, (h - 2 * m) / 2);      /* 모서리 — 높이의 절반까지(알약) */
+    var W = w - m, H = h - m;
+    var tipX = 2 * k, tipY = 11 * k;            /* 꼬리 끝 — 왼쪽 아래로 */
+    var baseX = 18 * k;                         /* 꼬리가 아래 테두리에 붙는 곳 */
+    var d = 'M' + n(m + R) + ' ' + n(m)
+      + 'L' + n(W - R) + ' ' + n(m)
+      + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(W) + ' ' + n(m + R)
+      + 'L' + n(W) + ' ' + n(H - R)
+      + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(W - R) + ' ' + n(H)
+      + 'L' + n(baseX) + ' ' + n(H)
+      + 'Q' + n(baseX - 6.5 * k) + ' ' + n(H + 8.5 * k) + ' ' + n(tipX) + ' ' + n(H + tipY)
+      + 'Q' + n(tipX - 1.8 * k) + ' ' + n(H + 5.5 * k) + ' ' + n(m) + ' ' + n(H - 7 * k)
+      + 'L' + n(m) + ' ' + n(m + R)
+      + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(m + R) + ' ' + n(m) + 'Z';
+    var path = svg.querySelector('path');
+    if (!path) {
+      path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      svg.appendChild(path);
+    }
+    path.setAttribute('d', d);
+    svg.setAttribute('viewBox', '0 0 ' + n(w) + ' ' + n(h));
+    lastPupShape = key;
+  }
+
   var lastPupShown = null;
   function renderPup() {
     var btn = $('#pupNote'), tx = $('#pupNoteText');
     if (!btn || !tx) return;
     var t = pupTxt();
     tx.textContent = t || PUP_DEFAULT;
+    drawPupBubble();
     btn.classList.toggle('empty', !t);
     btn.setAttribute('aria-label', t
       ? '멍멍이 말풍선 · ' + t + ' · 눌러서 고치기'
@@ -3745,7 +3787,18 @@
     if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
     /* 마당 멍멍이 말풍선 — 누르면 한 줄 쓰기 */
     var pupBtn = $('#pupNote');
-    if (pupBtn) pupBtn.addEventListener('click', openPupSheet);
+    if (pupBtn) {
+      pupBtn.addEventListener('click', openPupSheet);
+      drawPupBubble();
+      /* 말풍선 크기가 바뀌면(글 줄 수·화면 폭) 모양을 다시 그립니다 */
+      if (typeof ResizeObserver === 'function') {
+        try { new ResizeObserver(function () { drawPupBubble(); }).observe(pupBtn); } catch (e) {}
+      }
+      window.addEventListener('resize', function () { lastPupShape = ''; drawPupBubble(); });
+      if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+        document.fonts.ready.then(function () { drawPupBubble(); });
+      }
+    }
     var pupForm = $('#pupForm');
     if (pupForm) pupForm.addEventListener('submit', function (e) { e.preventDefault(); submitPup(); });
     var pupClearBtn = $('#pupClear');
