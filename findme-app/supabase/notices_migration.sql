@@ -9,10 +9,18 @@
 --   · RLS            같은 집 가족만 읽고 쓰기
 --   · Realtime       가족이 퀘스트를 고치면 다른 가족 폰에 바로 (앱이 20초마다 한 번 더 받아요)
 --
--- lines 예시
---   [{"item_id":"<사과 uuid>","name":"사과","text":"꺼내서 먹어","done":false,"done_by":null,"done_color":null},
---    {"item_id":null,"name":null,"text":"오늘 저녁 7시에 다 같이 먹자","done":true,"done_by":"지선","done_color":0}]
+-- lines 예시 (2026-12-07 퀘스트 칩 = '함께 쓰는 가족' 명단 — 배열 그대로, 줄마다 role·at 만 더했어요)
+--   [{"kind":"role_art","arts":{"<지선 user_id>":"mom","<유안 user_id>":"girl"}},
+--    {"role":"<지선 user_id>","at":"2026-12-07T01:20:00.000Z","item_id":"<사과 uuid>","name":"사과","text":"꺼내서 먹어","done":false,"done_by":null,"done_color":null},
+--    {"role":"<엄마 user_id>","at":"2026-12-07T01:21:00.000Z","item_id":null,"name":null,"text":"퇴근길에 우유 사 오기","done":false,"done_by":null,"done_color":null},
+--    {"role":"<유안 user_id>","at":"2026-12-07T01:22:00.000Z","item_id":null,"name":null,"text":"숙제 먼저 하기","done":true,"done_by":"유안","done_color":2}]
+--   · role 은 house_members.user_id — 앱의 퀘스트 칩은 '함께 쓰는 가족' 명단 그대로이고, 칩 이름은 display_name(집에서 부르는 호칭)입니다.
+--   · kind:'role_art' 한 줄은 가족이 직접 고른 캐릭터만 담습니다(엄마·아빠·아들·딸). 없으면 이름 보고 자동으로 고릅니다.
+--   · 예전 줄의 role 'mom' | 'dad' | 'son' 은 명단 차례(1·2·3번째)로 읽고, role 이 없던 아주 예전 줄은 첫 사람 몫으로 읽습니다.
+--   · 이제 없는 가족의 user_id 가 적힌 줄은 화면에 보이지 않습니다(지우지 않고 그대로 둡니다).
+--   · at 은 그 줄을 처음 적은 시각 — 칩의 새 퀘스트 점을 이 시각으로 판단합니다.
 --   · done · done_by · done_color 는 완료 체크(○ → ✅)를 누른 순간 가족 모두에게 저장됩니다.
+--   · 새 SQL 마이그레이션은 필요 없습니다. 제약은 그대로 jsonb 배열인지만 봅니다.
 -- ============================================================================
 
 create table if not exists public.house_notices (

@@ -6,4 +6,6 @@
     <color name="colorAccent">#EE6B4D</color>
     <color name="findmeCream">#FAF5EC</color>
     <color name="findmeInk">#241E1B</color>
+    <!-- 🔔 푸시 알림 아이콘 색 -->
+    <color name="push_accent">#EE6B4D</color>
 </resources>

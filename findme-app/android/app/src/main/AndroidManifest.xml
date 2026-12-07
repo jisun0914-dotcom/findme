@@ -24,6 +24,17 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- 🔔 푸시 알림 기본값 — 알림 채널·상태바 아이콘·아이콘 색 -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="@string/default_notification_channel_id" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/push_icon" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/push_accent" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
@@ -67,4 +78,7 @@
 
     <!-- 말로 찾기 · 말로 등록하기 (WebView 안 음성 인식) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- 🔔 알림 표시 권한 (Android 13+ 는 처음 한 번 물어봅니다) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

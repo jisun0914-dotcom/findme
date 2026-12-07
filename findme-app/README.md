@@ -17,8 +17,11 @@ findme-app/
 │   └── icon-192.png
 ├── supabase/
 │   ├── schema.sql           표 · RLS · Storage · RPC · Realtime  ★ 지선님이 SQL Editor 에 붙여 넣을 파일
+│   ├── notices_migration.sql  퀘스트 표(house_notices) 마이그레이션
+│   ├── push_migration.sql   🔔 알림 토큰 표(push_tokens) 마이그레이션
 │   ├── README.md            서버 준비 6단계 (화면 이름 그대로)
 │   └── functions/identify-findme-item/index.ts   Gemini 사진 인식
+│       functions/send-quest-push/                🔔 퀘스트 알림 (FCM v1)
 ├── android/                 Capacitor 9 Android 프로젝트 (appId kr.findme.app, 앱 이름 찾아줘)
 ├── resources/               아이콘·스플래시 생성기 (generate-icons.py)
 ├── package.json · capacitor.config.json
@@ -34,14 +37,15 @@ findme-app/
 | 우리 집 만들기 / 초대 코드로 들어가기 | 완료 — `create_house` / `join_house_by_code` RPC |
 | 집 모양 지도 · 방별 물건 · 방 추가/이름/삭제(물건 옮기기) | 완료 |
 | 물건 추가·수정·삭제 (사진 · 자세한 위치 · 같이 있는 물건) | 완료 |
-| 등록한 사람 이름·색 구분, 가족 목록, 내 이름·색 바꾸기 | 완료 |
+| 등록한 사람 이름·색 구분, 가족 목록, 내 호칭·색 바꾸기 | 완료 |
+| **퀘스트 칩 = 함께 쓰는 가족 명단** (호칭이 칩 이름) · 캐릭터(엄마·아빠·아들·딸) 이름 보고 자동 + 눌러서 바꾸기 | 완료 — `house_notices.lines` 의 `role_art` 한 줄로 가족끼리 동기화 (SQL 변경 없음) |
 | 이름·방·위치 검색 (지도에 걸린 방 코랄 링 불빛) | 완료 |
 | 비공개 사진 저장소 (우리 집 폴더만, 서명 URL 1시간) | 완료 |
 | **가족 실시간 동기화** (Realtime) | 완료 — 코드 완료, Supabase 설정만 필요 |
 | **AI 사진 인식** (Gemini 3.5 Flash Lite) — 물건 이름·자세한 위치·방 제안 | 완료 — 함수 배포 + GEMINI_API_KEY 만 필요 |
 | 여러 우리 집 (본가·언니네 집) 전환 | 완료 |
 | 계정 삭제 (앱 안에서 즉시) | 완료 — `delete_my_account()` |
-| 푸시 알림 | 다음 단계 (지금은 실시간 반영) |
+| 푸시 알림 (🔔 퀘스트가 오면 폰 알림 — Firebase FCM) | 완료 — 앱 코드·함수 배포 완료, 새 AAB 빌드만 남음 |
 | 사진 여러 장 / 즐겨찾기 | 다음 단계 |
 
 ## 2. 연결된 Supabase (2026-12-05)

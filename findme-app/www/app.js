@@ -119,6 +119,130 @@
     return m;
   }
 
+  /* ================================================================ 🔔 푸시 (FCM)
+     안드로이드 설치 앱에서만 켭니다 (웹은 브라우저 알림을 쓰지 않아요).
+     · 로그인 + 집 입장 → 알림 권한 → PushNotifications.register() → 받은 FCM 토큰을
+       Supabase public.push_tokens 에 적습니다 (user_id · house_id · token).
+     · 퀘스트를 저장하면 Edge Function send-quest-push 가 같은 집 다른 가족에게 알림을 보냅니다.
+     · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 퀘스트·물건을 새로 받습니다. */
+  var PUSH_CHANNEL = 'findme_quest';
+  var pushToken = '';        /* 이 기기의 FCM 토큰 */
+  var pushStarted = false;   /* 리스너를 한 번만 붙이기 */
+  var pushSaving = false;
+  var pushListeners = [];
+
+  function pushPlugin() {
+    if (!isNative()) return null;
+    var P = plugin('PushNotifications');
+    return (P && P.addListener) ? P : null;
+  }
+
+  async function startPush() {
+    var P = pushPlugin();
+    if (!P || !sb || !user) return;
+    if (pushStarted) { savePushToken(); return; }   /* 집을 바꾸면 토큰의 집만 다시 적습니다 */
+    pushStarted = true;
+    try {
+      if (P.createChannel) {
+        await P.createChannel({
+          id: PUSH_CHANNEL, name: '찾아줘 알림', description: '가족 퀘스트와 우리 집 소식',
+          importance: 4, visibility: 1, vibration: true
+        });
+      }
+      pushListeners.push(await P.addListener('registration', function (t) {
+        var v = (t && t.value) || '';
+        if (!v) return;
+        pushToken = v;
+        savePushToken();
+      }));
+      pushListeners.push(await P.addListener('registrationError', function (e) {
+        console.warn('[findme] 푸시 등록 실패', (e && e.error) || e);
+      }));
+      pushListeners.push(await P.addListener('pushNotificationReceived', function (n) {
+        onPushReceived(n);
+      }));
+      pushListeners.push(await P.addListener('pushNotificationActionPerformed', function (a) {
+        onPushTapped(a);
+      }));
+      var perm = await P.checkPermissions();
+      if (!perm || perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+        perm = await P.requestPermissions();
+      }
+      if (!perm || perm.receive !== 'granted') return;   /* 알림을 끈 분은 조용히 지나갑니다 */
+      await P.register();
+    } catch (e) {
+      console.warn('[findme] 푸시 시작 실패', e && (e.message || e));
+    }
+  }
+
+  async function savePushToken() {
+    if (!pushToken || !sb || !house || !user || pushSaving) return;
+    pushSaving = true;
+    try {
+      await sb.from('push_tokens').upsert({
+        user_id: user.id,
+        house_id: house.id,
+        token: pushToken,
+        platform: 'android',
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id,token' });
+    } catch (e) {
+      /* 표가 아직 없거나 잠깐 끊겨도 앱은 그대로 — 다음에 다시 적습니다 */
+    } finally {
+      pushSaving = false;
+    }
+  }
+
+  async function clearPushToken() {
+    if (!pushToken || !sb) return;
+    try { await sb.from('push_tokens').delete().eq('token', pushToken); } catch (e) {}
+  }
+
+  function pushTextOf(n) {
+    var t = (n && (n.title || (n.notification && n.notification.title))) || '';
+    var b = (n && (n.body || (n.notification && n.notification.body))) || '';
+    return b || t;
+  }
+
+  function onPushReceived(n) {
+    var msg = pushTextOf(n);
+    if (msg) showToast(msg);
+    if (!house) return;
+    loadNotices({ quiet: true });     /* 퀘스트 새로 받기 */
+    queueReload();                    /* 물건·가족 새로 받기 */
+  }
+
+  function onPushTapped(a) {
+    var n = (a && a.notification) || {};
+    var data = n.data || {};
+    if (!house) return;
+    loadNotices({ quiet: true });
+    queueReload();
+    if (data.type === 'quest' && data.role_user_id) {
+      setQuestRole(data.role_user_id, { quiet: true });
+      var bub = $('#noteBub');
+      if (bub && bub.scrollIntoView) bub.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  /* 한 퀘스트 줄의 '내용' 지문 — 완료 체크만 바뀐 것은 알림을 보내지 않습니다 */
+  function questSign(l) {
+    return [l.item_id || '', l.name || '', String(l.text || '').replace(/\s+/g, ' ').trim()].join('|');
+  }
+  function notifyQuest(role, lines, before) {
+    if (!sb || !house || !user || !noticesReady) return;
+    var fresh = (lines || []).filter(function (l) {
+      if (isMetaLine(l) || roleOfLine(l) !== role) return false;
+      if (!l.item_id && !String(l.text || '').trim()) return false;
+      return !before[questSign(l)];
+    });
+    if (!fresh.length) return;
+    sb.functions.invoke('send-quest-push', {
+      body: { house_id: house.id, role_user_id: role }
+    }).catch(function () { /* 알림은 없어도 저장은 됩니다 */ });
+  }
+
+
   /* ================================================================ 데이터 */
   function dbErr(res, what) {
     if (res && res.error) {
@@ -237,6 +361,7 @@
     render();
     startRealtime();
     startNoticeWatch();
+    startPush();      /* 🔔 안드로이드 앱: 알림 권한 → FCM 토큰을 우리 집에 적기 (웹은 지나갑니다) */
   }
 
   /* ------------------------------------------------------- 실시간 (가족 동기화) */
@@ -611,6 +736,7 @@
   }
 
   async function signOut() {
+    await clearPushToken();          /* 이 기기의 알림 토큰을 내 계정에서 떼어 냅니다 */
     try { await sb.auth.signOut(); } catch (e) {}
     stopRealtime();
     stopNoticeWatch();
@@ -4639,6 +4765,9 @@
   async function saveNotices(lines, role) {
     var at = new Date().toISOString();
     var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    var pushRole = role || questRole;
+    var pushBefore = {};                 /* 저장 전 이 사람의 퀘스트 — 새 줄인지 비교용 */
+    roleLines(pushRole).forEach(function (l) { pushBefore[questSign(l)] = 1; });
     notices = { lines: lines, updated_at: at, updated_by_name: byName };
     try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
     applyRoleArts();
@@ -4658,6 +4787,7 @@
       var foot = $('#noticeFoot'); if (foot) foot.hidden = true;
       markRoleSeen(role || questRole);      /* 내가 쓴 퀘스트는 새 퀘스트가 아니에요 */
       renderNotice();
+      notifyQuest(pushRole, lines, pushBefore);   /* 🔔 같은 집 다른 가족 폰으로 */
       return true;
     } catch (e) {
       var msg = String((e && (e.message || e.details)) || e || '');

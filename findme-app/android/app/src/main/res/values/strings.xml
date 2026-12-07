@@ -4,4 +4,6 @@
     <string name="title_activity_main">찾아줘</string>
     <string name="package_name">kr.findme.app</string>
     <string name="custom_url_scheme">kr.findme.app</string>
+    <!-- 🔔 푸시 알림 채널 id — 앱(app.js)이 같은 id 로 채널을 만듭니다 -->
+    <string name="default_notification_channel_id">findme_quest</string>
 </resources>

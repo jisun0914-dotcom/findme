@@ -47,6 +47,18 @@
 > 이것도 여러 번 실행해도 안전합니다. 실행하기 전에는 퀘스트가 **이 기기에만 저장**되고, 실행하면 가족과 함께 보고 새 퀘스트 알림(NEW)도 받습니다.
 > `schema.sql` 을 먼저 실행한 프로젝트에서만 됩니다(집·가족 표를 참조합니다).
 
+### 1-2단계 — 🔔 폰 알림 토큰 표 만들기 (`push_migration.sql`, 2026-12-07 추가)
+
+안드로이드 설치 앱이 **폰 알림(FCM)** 을 받으려면 표가 하나 더 필요합니다. 같은 **SQL Editor** 에서 `push_migration.sql` 내용 **전체**를 붙여 넣고 **Run** 하세요.
+
+| 이름 | 설명 |
+|---|---|
+| `push_tokens` | 폰 하나의 알림 토큰 한 줄 (`user_id` · `house_id` · `token` · `platform`) |
+
+> 여러 번 실행해도 안전합니다. RLS 로 **내 토큰만** 읽고 쓰고 지울 수 있고, 남의 토큰은 앱에서 보이지 않습니다.
+> `send-quest-push` 함수는 서버(service_role)로만 같은 집 가족의 토큰을 읽어 알림을 보냅니다.
+> (2026-12-07 에 `notices_migration.sql` · `push_migration.sql` 두 파일 모두 이미 실행해 둔 상태입니다.)
+
 ## 2단계 — Google 로그인 켜기
 
 1. 왼쪽 메뉴 **Authentication** → **Sign In / Providers** (또는 **Providers**)
@@ -101,6 +113,25 @@ supabase functions deploy identify-findme-item
 - 함수는 **로그인한 사용자만** 부를 수 있습니다(기본 JWT 검증).
 - 사진은 앱에서 1024px JPEG 로 줄여서 보냅니다.
 - 응답은 `{ ok, kind, guesses:[{ names, detail, room_id, room_name, confidence, reason }] }` 입니다.
+
+### 4-1단계 — 🔔 퀘스트 알림 함수 올리기 (`send-quest-push`, 2026-12-07 추가)
+
+가족이 퀘스트를 저장하면 **같은 집 다른 가족 폰**으로 알림을 보내는 함수입니다. 4단계와 같은 CLI 에서:
+
+```bash
+# 1) Firebase 서비스 계정 키를 시크릿으로 (키 파일은 저장소에 올리지 않습니다)
+supabase secrets set FIREBASE_SERVICE_ACCOUNT_JSON="$(cat findme-b42f7-firebase-adminsdk-….json)"
+
+# 2) 함수 올리기
+supabase functions deploy send-quest-push
+```
+
+- 앱은 로그인 후 알림 권한을 받고 FCM 토큰을 `push_tokens` 에 적습니다(안드로이드 설치 앱만).
+- 퀘스트를 저장할 때(새 줄·내용 변경) 앱이 이 함수를 부릅니다. 완료 체크만 바뀐 경우에는 보내지 않습니다.
+- 알림 모양: 제목 `📢 {호칭}의 퀘스트`, 내용은 그 사람 몫 **첫 줄** (예: `사과 · 꺼내서 먹어`).
+- 앱이 꺼져 있어도 알림이 오고, 누르면 앱이 열리며 그 가족의 퀘스트 칸으로 이동합니다.
+- FCM 이 "없는 토큰"이라고 답하면 그 토큰 줄을 함수가 바로 지웁니다.
+- (2026-12-07 에 시크릿 등록과 함수 배포를 마쳤고, 임시 가족으로 실제 호출·인증·발송 경로까지 확인했습니다.)
 
 ## 5단계 — 실시간 반영 확인 (보통 자동)
 

@@ -10,7 +10,13 @@ captures/
 *.jks
 *.keystore
 keystore.properties
-google-services.json
+
+# Firebase 서비스 계정(비공개 키) — 절대 커밋하지 않습니다 (Edge Function 시크릿으로만)
+*firebase-adminsdk*.json
+*service-account*.json
+
+# Firebase 클라이언트 설정 — 앱 안에 그대로 들어가는 공개 정보라 저장소에 둡니다
+# (google-services.json 의 API 키는 APK 안에 이미 들어 있습니다. 비밀 키와 다릅니다)
 
 # Capacitor 가 다시 만드는 파일
 app/src/main/assets/public/
