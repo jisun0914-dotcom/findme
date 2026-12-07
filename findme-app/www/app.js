@@ -4038,7 +4038,7 @@
 
   function setQuestRole(role, opts) {
     if (role !== 'mom' && role !== 'dad' && role !== 'son') return;
-    if (role === questRole) return;
+    if (role === questRole) { markRoleSeen(role); return; }   /* 같은 역할을 다시 누르면 새 점만 지워요 */
     paintRole(role, opts);
     try { localStorage.setItem(roleStoreKey(), questRole); } catch (e) {}
     renderNotice();
