@@ -71,6 +71,18 @@
   var reloadTimer = null;
   var initialised = false;
 
+  /* 가족 톡방 (house_messages) */
+  var chatMsgs = [];         // 지금 집의 메시지 (오래된 것 → 새 것)
+  var chatReady = true;      // house_messages 표가 있는지 (없으면 조용히 안내만)
+  var chatOpen = false;
+  var chatSending = false;
+  var chatAttach = null;     // 입력줄에 붙인 물건 (findme_items 행)
+  var chatPickerOpen = false;
+  var chatChannel = null;
+  var chatTimer = null;
+  var chatPollTick = 0;
+  var chatSig = '';          // 화면에 그린 메시지 지문 (같으면 다시 그리지 않아 스크롤이 튀지 않아요)
+
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
     return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -193,6 +205,7 @@
     photoUrls = {};
     selected = '';
     q = ''; qRaw = '';
+    chatMsgs = []; chatReady = true; chatAttach = null; chatPickerOpen = false;
     try {
       await loadHouseData();
     } catch (e) {
@@ -208,6 +221,7 @@
     renderHouse();
     render();
     startRealtime();
+    startChat();
   }
 
   /* ------------------------------------------------------- 실시간 (가족 동기화) */
@@ -585,6 +599,8 @@
   async function signOut() {
     try { await sb.auth.signOut(); } catch (e) {}
     stopRealtime();
+    stopChat();
+    chatMsgs = []; chatAttach = null; chatReady = true;
     user = null; house = null; houses = []; members = []; rooms = []; items = []; me = null; photoUrls = {};
     closeAllSheets();
     showAuth();
@@ -1231,13 +1247,15 @@
     }, 300);
   }
   function closeAllSheets() {
-    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap'].forEach(function (s) {
+    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap', '#chatWrap'].forEach(function (s) {
       var el = $(s);
       if (el) { el.classList.remove('open'); el.hidden = true; }
     });
     openCount = 0;
     document.body.classList.remove('lock');
     sheetOpen = detailOpen = famOpen = roomOpen = setOpen = false;
+    chatOpen = false;
+    hideChatPicker();
   }
 
   /* ============================================================ 자세한 위치 */
@@ -3498,6 +3516,30 @@
     var fab = $('#fab');
     if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
     $('#housePill').addEventListener('click', openFam);
+    $('#chatBtn').addEventListener('click', openChat);
+    var chatForm = $('#chatForm');
+    if (chatForm) chatForm.addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
+    $('#chatPick').addEventListener('click', function () {
+      if (!chatReady) { showToast('가족 톡방 준비 중(DB 설정 필요)'); return; }
+      chatPickerOpen = !chatPickerOpen;
+      this.classList.toggle('on', chatPickerOpen);
+      this.setAttribute('aria-expanded', chatPickerOpen ? 'true' : 'false');
+      renderChatPicker();
+      chatScrollBottom();
+    });
+    $('#chatPicker').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cht-pick]');
+      if (!b) return;
+      var it = findItem(b.getAttribute('data-cht-pick'));
+      if (it) { setChatAttach(it); hideChatPicker(); }
+      var ci = $('#chatInput'); if (ci) ci.focus();
+    });
+    $('#chatAttach').addEventListener('click', function (e) {
+      if (e.target.closest('[data-cht-unpick]')) clearChatAttach();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && house && sb) loadChatMessages({ quiet: true });
+    });
     $('#roomEdit').addEventListener('click', openRoomSheet);
     $('#loadErrRetry').addEventListener('click', async function () {
       hideLoadError();
@@ -3746,6 +3788,9 @@
       var addq = e.target.closest('[data-add-q]');
       if (addq) { openSheetNew(selected, qRaw); return; }
       if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
+      if (e.target.closest('[data-close-chat]')) { closeChat(); return; }
+      var cht = e.target.closest('[data-cht-item]');
+      if (cht) { openChatItem(cht.getAttribute('data-cht-item')); return; }
       if (e.target.closest('[data-close]')) { closeSheet(); return; }
       if (e.target.closest('[data-close-fam]')) { closeFam(); return; }
       if (e.target.closest('[data-close-room]')) { closeRoomSheet(); return; }
@@ -3757,15 +3802,422 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (zoomOpen) closeZoom();
+      else if (chatPickerOpen) hideChatPicker();
       else if (setOpen) closeSettings();
       else if (detailOpen) closeDetail();
       else if (roomOpen) closeRoomSheet();
       else if (famOpen) closeFam();
+      else if (chatOpen) closeChat();
       else if (sheetOpen) closeSheet();
     });
 
     window.addEventListener('online', function () { hideLoadError(); });
     window.addEventListener('offline', function () { showLoadError('인터넷이 끊겼어요. 연결되면 다시 불러올게요.'); });
+  }
+
+  /* ================================================================ 가족 톡방
+     · house_messages 표 하나로 우리 집 가족끼리 카톡처럼 이야기합니다.
+     · 표가 아직 없으면 앱은 그대로 두고 "가족 톡방 준비 중(DB 설정 필요)"만 보여 줍니다.
+     · 새 메시지는 Realtime + 5초 폴링 + 앱으로 돌아올 때 조회, 세 가지로 받습니다. */
+
+  function chatReadKey() { return 'findme_chat_last_read_' + (house ? house.id : 'none'); }
+  function chatLastRead() {
+    try { return parseInt(localStorage.getItem(chatReadKey()) || '0', 10) || 0; } catch (e) { return 0; }
+  }
+  function chatMaxTs() {
+    var max = 0;
+    chatMsgs.forEach(function (m) { var t = Date.parse(m.created_at || ''); if (t > max) max = t; });
+    return max;
+  }
+  function chatSignature() {
+    return chatMsgs.map(function (m) {
+      return m.id + '|' + (m.item_id || '') + '|' + (m.created_at || '') + '|' + (m.body || '');
+    }).join(',');
+  }
+  function markChatRead() {
+    if (!house) return;
+    /* 서버 시각이 조금 앞서도 새 메시지가 계속 '안 읽음'으로 남지 않게 가장 늦은 시각을 씁니다. */
+    var t = Math.max(Date.now() + 1000, chatMaxTs() + 1000);
+    try { localStorage.setItem(chatReadKey(), String(t)); } catch (e) {}
+    updateChatBadge();
+  }
+  function unreadCount() {
+    if (!chatReady || !user) return 0;
+    var lr = chatLastRead(), n = 0;
+    chatMsgs.forEach(function (m) {
+      if (m.user_id === user.id) return;
+      if (Date.parse(m.created_at || '') > lr) n++;
+    });
+    return n;
+  }
+  function updateChatBadge() {
+    var b = $('#chatBadge'), btn = $('#chatBtn');
+    if (!b) return;
+    var n = unreadCount();
+    b.hidden = n <= 0;
+    b.textContent = n > 9 ? '9+' : String(n);
+    if (btn) btn.classList.toggle('hasnew', n > 0);
+  }
+
+  function chatSenderColor(m) {
+    var c = parseInt(m.sender_color, 10);
+    if (!isNaN(c) && c >= 0) return c % MEMBER_COLORS;
+    var mc = memberColor(m.sender_name);
+    return mc < 0 ? 0 : mc;
+  }
+  function chatTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var h = d.getHours(), mm = d.getMinutes();
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return (h < 12 ? '오전 ' : '오후 ') + hh + ':' + (mm < 10 ? '0' + mm : mm);
+  }
+  function chatDayLabel(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var now = new Date();
+    var a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var b = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var diff = Math.round((b - a) / 86400000);
+    if (diff === 0) return '오늘';
+    if (diff === 1) return '어제';
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  }
+
+  /* 말풍선 안 물건 위치 카드 — 누르면 그 물건 자세한 위치가 열립니다. */
+  function chatItemCard(it) {
+    var url = it.photo_path ? photoUrl(it.photo_path) : '';
+    var thumb = url
+      ? '<img class="ci-thumb" src="' + esc(url) + '" alt="" loading="lazy" />'
+      : '<span class="ci-noimg" aria-hidden="true">📦</span>';
+    var loc = '';
+    if (it.room_id && roomById(it.room_id)) loc += '<span class="rbadge">' + esc(roomName(it.room_id)) + '</span>';
+    if (it.detail) loc += '<span>' + esc(it.detail) + '</span>';
+    return '<button type="button" class="citem" data-cht-item="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 위치 보기">'
+      + thumb
+      + '<span class="ci-tx">'
+        + '<span class="ci-name"><em aria-hidden="true">🔍</em><b>' + esc(it.name) + '</b> 여기 있어요!</span>'
+        + (loc ? '<span class="ci-loc">' + loc + '</span>' : '')
+      + '</span>'
+      + '<span class="ci-go" aria-hidden="true">›</span>'
+    + '</button>';
+  }
+
+  function chatBubble(m) {
+    var mine = user && m.user_id === user.id;
+    var ci = chatSenderColor(m);
+    var body = String(m.body || '');
+    var it = m.item_id ? findItem(m.item_id) : null;
+    var time = '<span class="ctime">' + esc(chatTime(m.created_at)) + '</span>';
+    var card = it ? chatItemCard(it)
+      : (m.item_id ? '<div class="cbub" style="opacity:.72">첨부한 물건은 지워졌어요</div>' : '');
+    if (!body.trim() && !card) return '';
+    var inner = '';
+    if (body.trim()) {
+      /* 내 말은 오른쪽(시각은 말풍선 왼쪽), 가족 말은 왼쪽(시각은 오른쪽) */
+      inner += '<div class="cline"><div class="cbub">' + esc(body) + '</div>' + time + '</div>';
+      inner += card;
+    } else {
+      inner += card + '<div class="cline">' + time + '</div>';
+    }
+    if (mine) {
+      return '<div class="crow mine"><div class="cbody">' + inner + '</div></div>';
+    }
+    return '<div class="crow mc' + ci + '">'
+      + '<span class="cava" aria-hidden="true">' + esc(initialOf(m.sender_name)) + '</span>'
+      + '<div class="cbody"><span class="cwho">' + esc(m.sender_name || '가족') + '</span>' + inner + '</div>'
+    + '</div>';
+  }
+
+  function chatEmptyHtml() {
+    return '<div class="chatempty">'
+      + '<svg class="ce-eyes" viewBox="0 0 120 74" aria-hidden="true">'
+        + '<ellipse cx="45" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
+        + '<ellipse cx="80" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
+        + '<circle cx="45" cy="46" r="7" fill="var(--ink)"/><circle cx="80" cy="46" r="7" fill="var(--ink)"/>'
+        + '<circle cx="42.5" cy="43" r="2.3" fill="var(--bg)"/><circle cx="77.5" cy="43" r="2.3" fill="var(--bg)"/>'
+        + '<path d="M58 66 q4.5 -4 9 0" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/>'
+      + '</svg>'
+      + '<div class="ce-big">아직 대화가 없어요</div>'
+      + '찾는 물건을 물어보면<br />위치 카드가 같이 떠요.'
+      + '<div class="ce-eg">💬 “여보, 연필깎이 어디 있어?”</div>'
+    + '</div>';
+  }
+
+  function renderChat() {
+    var log = $('#chatLog'), notice = $('#chatNotice');
+    var inp = $('#chatInput'), send = $('#chatSend'), pick = $('#chatPick');
+    if (!log) return;
+    if (notice) {
+      if (!chatReady) {
+        notice.hidden = false;
+        notice.innerHTML = '<b>가족 톡방 준비 중(DB 설정 필요)</b>'
+          + '톡방 자리를 아직 만들지 않았어요. 준비되면 가족과 바로 이야기할 수 있어요.'
+          + '<br />설정: Supabase SQL Editor에서 <code>supabase/messages_migration.sql</code> 실행';
+      } else {
+        notice.hidden = true;
+      }
+    }
+    if (inp) inp.disabled = !chatReady;
+    if (send) send.disabled = !chatReady;
+    if (pick) pick.disabled = !chatReady;
+    if (!chatReady) {
+      log.innerHTML = '<div class="chatempty"><div class="ce-big">톡방 문을 여는 중이에요</div>설정이 끝나면 이 자리에 가족 대화가 쌓여요.</div>';
+      chatSig = chatSignature();
+      return;
+    }
+    if (!chatMsgs.length) { log.innerHTML = chatEmptyHtml(); chatSig = chatSignature(); return; }
+    var out = '', lastDay = '';
+    chatMsgs.forEach(function (m) {
+      var day = chatDayLabel(m.created_at);
+      if (day && day !== lastDay) { out += '<div class="chatday">' + esc(day) + '</div>'; lastDay = day; }
+      out += chatBubble(m);
+    });
+    log.innerHTML = out || chatEmptyHtml();
+    chatSig = chatSignature();
+  }
+
+  function chatScrollBottom() {
+    var log = $('#chatLog');
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  async function loadChatMessages(opts) {
+    opts = opts || {};
+    if (!sb || !house) return;
+    var hid = house.id;
+    var res;
+    try {
+      res = await sb.from('house_messages')
+        .select('id, house_id, user_id, sender_name, sender_color, body, item_id, created_at')
+        .eq('house_id', hid)
+        .order('created_at', { ascending: true })
+        .limit(300);
+    } catch (e) {
+      if (!opts.quiet) showToast('톡방을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');
+      return;
+    }
+    if (res && res.error) {
+      var msg = (res.error.message || '') + ' ' + (res.error.code || '');
+      if (res.error.code === 'PGRST205' || /house_messages|schema cache|does not exist/i.test(msg)) {
+        chatReady = false;
+        chatMsgs = [];
+        if (chatOpen) renderChat();
+        updateChatBadge();
+        return;
+      }
+      if (!opts.quiet) showToast('톡방을 불러오지 못했어요. ' + (res.error.message || ''));
+      return;
+    }
+    if (house.id !== hid) return;   /* 그 사이 다른 집으로 옮겼으면 버립니다 */
+    var log = $('#chatLog');
+    /* 위로 올려 지난 대화를 보고 있으면 새 메시지가 와도 화면을 끌어내리지 않아요. */
+    var nearBottom = !log || (log.scrollHeight - log.scrollTop - log.clientHeight < 72);
+    chatReady = true;
+    chatMsgs = (res && res.data) || [];
+    var changed = chatSignature() !== chatSig;
+    if (chatOpen) { markChatRead(); if (changed) renderChat(); }
+    updateChatBadge();
+    if (chatOpen && opts.scroll !== false && nearBottom && changed) chatScrollBottom();
+  }
+
+  /* ---- 톡방 열고 닫기 ---- */
+  function openChat() {
+    if (!house) return;
+    chatOpen = true;
+    var sub = $('#chatSub');
+    if (sub) sub.textContent = (house.name || '우리 집') + ' · 가족 ' + Math.max(1, members.length) + '명';
+    renderChatAttach();
+    openSheetEl($('#chatWrap'));
+    markChatRead();
+    renderChat();
+    chatScrollBottom();
+    loadChatMessages({ quiet: true });
+    setTimeout(chatScrollBottom, 80);
+  }
+  function closeChat() {
+    if (!chatOpen) return;
+    chatOpen = false;
+    hideChatPicker();
+    closeSheetEl($('#chatWrap'));
+    markChatRead();
+  }
+  function openChatItem(id) {
+    var it = findItem(id);
+    if (!it) { showToast('물건 정보를 찾지 못했어요.'); return; }
+    /* detailWrap 이 chatWrap보다 뒤에 있어 상세 시트가 톡방 위로 겹쳐 열립니다. */
+    openDetail(keyOf(it), it.id);
+  }
+
+  /* ---- 실시간 + 폴링 (톡방만 따로 채널을 씁니다 — 표가 없어도 지도 실시간은 그대로) ---- */
+  function startChat() {
+    stopChat();
+    if (!sb || !house) return;
+    loadChatMessages({ quiet: true });
+    try {
+      chatChannel = sb
+        .channel('findme-chat-' + house.id)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'house_messages', filter: 'house_id=eq.' + house.id }, function () {
+          loadChatMessages({ quiet: true, scroll: chatOpen });
+        })
+        .subscribe(function () { /* 실시간이 막혀도 폴링으로 받아요 */ });
+    } catch (e) { /* Realtime 미설정이어도 저장·조회는 정상 동작 */ }
+    chatPollTick = 0;
+    chatTimer = setInterval(function () {
+      if (!house || !sb || document.hidden) return;
+      chatPollTick++;
+      if (chatOpen) loadChatMessages({ quiet: true });
+      else if (chatPollTick % 4 === 0) loadChatMessages({ quiet: true });  /* 닫혀 있어도 20초마다 배지 확인 */
+    }, 5000);
+  }
+  function stopChat() {
+    if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+    if (chatChannel && sb) { try { sb.removeChannel(chatChannel); } catch (e) {} }
+    chatChannel = null;
+  }
+
+  /* ---- 물건 카드 붙이기 ---- */
+  function renderChatAttach() {
+    var box = $('#chatAttach');
+    if (!box) return;
+    if (!chatAttach) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = '<span class="atag">📦 <b>' + esc(chatAttach.name) + '</b>'
+      + '<button type="button" class="atagx" data-cht-unpick="1" aria-label="첨부 빼기">✕</button></span>';
+  }
+  function setChatAttach(it) { chatAttach = it || null; renderChatAttach(); }
+  function clearChatAttach() { chatAttach = null; renderChatAttach(); }
+
+  function hideChatPicker() {
+    chatPickerOpen = false;
+    var p = $('#chatPicker'), b = $('#chatPick');
+    if (p) p.hidden = true;
+    if (b) { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); }
+  }
+  function renderChatPicker() {
+    var p = $('#chatPicker');
+    if (!p) return;
+    if (!chatPickerOpen || !chatReady) { p.hidden = true; return; }
+    var list = items.slice().sort(function (a, b) {
+      return roomIndex(a.room_id) - roomIndex(b.room_id) || String(a.name).localeCompare(String(b.name), 'ko');
+    });
+    p.hidden = false;
+    if (!list.length) {
+      p.innerHTML = '<div class="cpkempty">아직 등록된 물건이 없어요.<br />물건을 등록하면 위치 카드로 보낼 수 있어요.</div>';
+      return;
+    }
+    p.innerHTML = '<div class="cpktit">물건 위치 카드 붙이기 <span>' + list.length + '개</span></div>'
+      + list.map(function (it) {
+        return '<button type="button" class="cpk" data-cht-pick="' + esc(it.id) + '">'
+          + '<span class="rbadge">' + esc(roomName(it.room_id)) + '</span>'
+          + '<span class="cpkn">' + esc(it.name) + '</span>'
+          + (it.detail ? '<span class="cpkd">' + esc(it.detail) + '</span>' : '')
+        + '</button>';
+      }).join('');
+  }
+
+  /* ---- 메시지 속 물건 이름/자세한 위치 자동 매칭 ---- */
+  var CHAT_STOP = ['여보','자기','어디','어딨어','어디있어','어디있냐','어딨','있어','있어요','있냐','있니','찾아','찾아줘','좀','뭐','뭐야','누가','가져갔어','갖다놨어','알려줘','엄마','아빠','우리','집','혹시','지금','그거','이거','저거','하나','빨리','다시'];
+  function chatTokens(text) {
+    var raw = String(text || '').toLowerCase().replace(/[^0-9a-z가-힣\s]/g, ' ').split(/\s+/);
+    var out = [];
+    raw.forEach(function (w) {
+      w = w.trim();
+      if (!w) return;
+      var core = w.replace(/(으로|에서|에게|한테|이랑|이|가|은|는|을|를|의|도|만|과|와|랑|로|에|야|아|요)$/, '');
+      [w, core].forEach(function (t) {
+        if (t.length >= 2 && CHAT_STOP.indexOf(t) < 0 && out.indexOf(t) < 0) out.push(t);
+      });
+    });
+    return out;
+  }
+  function matchItemForText(text) {
+    var msg = norm(text);
+    if (!msg) return null;
+    var toks = chatTokens(text);
+    var best = null, bestScore = 0;
+    items.forEach(function (it) {
+      if (!it || !it.name) return;
+      var nm = norm(it.name);
+      var score = 0;
+      if (nm.length >= 2 && msg.indexOf(nm) >= 0) score = 100 + Math.min(nm.length, 20);
+      if (score < 100) {
+        var dt = norm(it.detail || '');
+        toks.forEach(function (t) {
+          if (t.length < 2) return;
+          if (nm.indexOf(t) >= 0 || t.indexOf(nm) >= 0) score = Math.max(score, 70 + Math.min(t.length, 10));
+          else if (dt && dt.indexOf(t) >= 0) score = Math.max(score, 40 + Math.min(t.length, 10));
+        });
+      }
+      if (score > bestScore) { bestScore = score; best = it; }
+    });
+    return bestScore >= 40 ? best : null;
+  }
+
+  /* ---- 보내기 ---- */
+  function chatUpsert(row) {
+    chatMsgs = chatMsgs.filter(function (m) { return m.id !== row.id; });
+    chatMsgs.push(row);
+    chatMsgs.sort(function (a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
+  }
+  async function sendChat() {
+    if (!chatReady) { showToast('가족 톡방 준비 중이에요. DB 설정이 끝나면 보낼 수 있어요.'); return; }
+    if (!sb || !house || !user || chatSending) return;
+    var inp = $('#chatInput');
+    var text = String(inp ? inp.value : '').replace(/\s+/g, ' ').trim();
+    if (text.length > 300) text = text.slice(0, 300);
+    var att = chatAttach;
+    if (!text && !att) { if (inp) inp.focus(); return; }
+    var auto = att ? null : matchItemForText(text);   /* "~ 어디 있어?" → 위치 카드 자동 */
+    var linked = att || auto;
+    var row = {
+      house_id: house.id,
+      user_id: user.id,
+      sender_name: (me && cleanName(me.display_name)) || suggestName() || '가족',
+      sender_color: String((me && typeof me.color_index === 'number') ? me.color_index : nextColorIndex()),
+      body: text,
+      item_id: linked ? linked.id : null,
+      created_at: new Date().toISOString()
+    };
+    var tmp = {};
+    Object.keys(row).forEach(function (k) { tmp[k] = row[k]; });
+    tmp.id = 'tmp-' + uid();
+    chatUpsert(tmp);
+    renderChat();
+    chatScrollBottom();
+    if (inp) inp.value = '';
+    clearChatAttach();
+    chatSending = true;
+    try {
+      var res = await sb.from('house_messages').insert({
+        house_id: row.house_id, user_id: row.user_id, sender_name: row.sender_name,
+        sender_color: row.sender_color, body: row.body, item_id: row.item_id
+      }).select('id, house_id, user_id, sender_name, sender_color, body, item_id, created_at').single();
+      if (res && res.error) throw res.error;
+      chatMsgs = chatMsgs.filter(function (m) { return m.id !== tmp.id; });
+      chatUpsert(res && res.data ? res.data : row);
+      markChatRead();
+      renderChat();
+      chatScrollBottom();
+      if (auto) showToast('🔍 ‘' + auto.name + '’ 위치를 찾아 함께 보냈어요');
+    } catch (e) {
+      chatMsgs = chatMsgs.filter(function (m) { return m.id !== tmp.id; });
+      renderChat();
+      var msg = (e && (e.message || e.details || e.hint)) || '';
+      if (/house_messages|schema cache|does not exist|PGRST205/i.test(msg)) {
+        chatReady = false;
+        renderChat();
+        showToast('가족 톡방 준비 중(DB 설정 필요)');
+      } else if (/row-level security|permission denied|42501/i.test(msg)) {
+        showToast('이 집에 메시지를 보낼 권한이 없어요.');
+      } else {
+        showToast('메시지를 보내지 못했어요. 인터넷 연결을 확인해 주세요.');
+      }
+      if (inp && !inp.value) inp.value = text;   /* 실패하면 적던 말을 돌려놓아요 */
+      if (att) setChatAttach(att);
+    } finally {
+      chatSending = false;
+    }
   }
 
   /* ---------------------------------------------------------------- 시작 */

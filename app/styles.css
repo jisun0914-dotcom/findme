@@ -633,3 +633,120 @@ section.panel{margin-top:18px;min-width:0}
 .dtop .dsh{flex:0 0 auto;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#FEE500;border:1.5px solid #EFD23C;color:#3C1E1E;box-shadow:0 2px 6px rgba(254,229,0,.4);transition:background .15s,transform .12s,box-shadow .12s}
 .dtop .dsh svg{width:18px;height:18px;fill:#3C1E1E}
 .dtop .dsh:active{transform:scale(.92);box-shadow:0 1px 2px rgba(254,229,0,.5)}
+
+/* ==========================================================================
+   찾아줘 — 가족 톡방 (2026-12-07)
+   · 상단 💬 버튼 + 안 읽은 배지
+   · 카톡처럼 내 말은 오른쪽(버터색), 가족 말은 왼쪽(그 사람 파스텔 색 + 이름)
+   · 메시지에 물건 위치 카드가 붙으면 누르는 즉시 그 물건 상세로
+   ========================================================================== */
+
+/* ---------- 상단 💬 버튼 · 안 읽은 배지 ---------- */
+.chatbtn{position:relative;flex:0 0 auto;width:40px;height:40px;border-radius:50%;background:var(--butter);border:1.5px solid var(--ink);box-shadow:0 2px 0 var(--line-strong);display:grid;place-items:center;font-size:17px;line-height:1;transition:transform .12s,box-shadow .12s,background .15s}
+.chatbtn:active{transform:translateY(1px);box-shadow:0 1px 0 var(--line-strong)}
+.cb-ico{width:20px;height:20px;fill:var(--card);stroke:var(--ink);stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;transition:fill .15s,stroke .15s}
+.chatbtn.hasnew .cb-ico{fill:var(--butter-deep);stroke:var(--accent-deep)}
+.chatbtn.hasnew{background:var(--accent-soft);border-color:var(--accent-deep);animation:chatwig 1.7s ease-in-out infinite}
+@keyframes chatwig{0%,72%,100%{transform:rotate(0)}78%{transform:rotate(-9deg)}84%{transform:rotate(8deg)}90%{transform:rotate(-4deg)}96%{transform:rotate(2deg)}}
+.cb-badge{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--accent);border:2px solid var(--bg);color:#fff;font-size:10.5px;font-weight:800;line-height:15px;text-align:center;letter-spacing:-.2px;box-shadow:0 1px 4px rgba(231,95,61,.35)}
+
+/* ---------- 톡방 시트 ---------- */
+.chatsheet{display:flex;flex-direction:column;height:84vh;height:84dvh;max-height:84vh;max-height:84dvh;overflow:hidden;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px)}
+.chathead{align-items:flex-start;margin-bottom:8px;padding:0 4px}
+.chatttl{flex:1;min-width:0}
+.chatttl h2{font-size:20px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatttl p{margin:3px 0 0;font-size:11px;font-weight:600;color:var(--ink-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.chatnotice{margin:0 2px 8px;padding:10px 12px;border-radius:14px;background:var(--butter);border:1.5px dashed var(--line-strong);font-size:11.5px;line-height:1.55;color:var(--ink-sub);word-break:keep-all}
+.chatnotice b{display:block;font-size:12.5px;color:var(--ink);margin-bottom:2px}
+.chatnotice code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;background:var(--card);padding:1px 4px;border-radius:5px;color:var(--ink)}
+
+.chatlog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:flex;flex-direction:column;gap:7px;padding:12px 10px 14px;border:1.5px solid var(--line);border-radius:20px;background:var(--bg2)}
+.chatlog > :first-child{margin-top:auto}
+.chatday{align-self:center;margin:4px 0 2px;padding:2px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--ink-mute);letter-spacing:-.2px}
+
+.crow{display:flex;align-items:flex-start;gap:6px;max-width:100%}
+.crow.mine{justify-content:flex-end}
+.cava{width:26px;height:26px;border-radius:50%;background:var(--mbg,var(--bg2));border:1.5px solid var(--mdot,var(--line-strong));color:var(--mfg,var(--ink-sub));font-size:10.5px;font-weight:800;display:grid;place-items:center;flex:0 0 auto;margin-top:2px}
+.cbody{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:calc(100% - 34px);min-width:0}
+.crow.mine .cbody{align-items:flex-end}
+.cwho{font-size:10.5px;font-weight:800;color:var(--mfg,var(--ink-sub));margin:0 3px;letter-spacing:-.2px}
+.cbub{max-width:100%;padding:8px 11px;border-radius:15px 15px 15px 5px;background:var(--mbg,var(--card));border:1.5px solid var(--line-strong);color:var(--ink);font-size:13.5px;line-height:1.5;text-align:left;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.cbub .mk{background:var(--butter);border-radius:4px;padding:0 1px}
+.crow.mine .cbub{background:var(--butter);border-color:var(--butter-deep);border-radius:15px 15px 5px 15px}
+.ctime{font-size:9.5px;font-weight:600;color:var(--ink-mute);margin:0 2px 3px;letter-spacing:-.1px;flex:0 0 auto}
+.cline{display:flex;align-items:flex-end;gap:3px;max-width:100%;min-width:0}
+.crow.mine .cline{flex-direction:row-reverse}
+.cline .cbub{min-width:0}
+
+/* 물건 위치 카드 (말풍선 안) */
+.citem{display:flex;align-items:center;gap:8px;width:100%;margin-top:1px;padding:7px 8px;border-radius:13px;background:var(--card);border:1.5px solid var(--line-strong);box-shadow:0 2px 0 var(--line);text-align:left;transition:transform .12s,box-shadow .12s}
+.citem:active{transform:translateY(1px);box-shadow:0 1px 0 var(--line)}
+.ci-thumb,.ci-noimg{width:40px;height:40px;border-radius:11px;flex:0 0 auto;border:1px solid var(--line-strong);background:var(--butter);object-fit:cover}
+.ci-noimg{display:grid;place-items:center;font-size:18px;line-height:1}
+.ci-tx{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.ci-name{display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:800;color:var(--ink);letter-spacing:-.2px;line-height:1.3;min-width:0}
+.ci-name em{font-style:normal;flex:0 0 auto}
+.ci-name b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ci-loc{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;font-weight:600;color:var(--ink-sub);line-height:1.35;min-width:0}
+.ci-loc .rbadge{font-size:9.5px;padding:1.5px 6px;flex:0 0 auto}
+.ci-loc span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ci-go{flex:0 0 auto;color:var(--ink-mute);font-size:13px;font-weight:800;line-height:1}
+
+/* 빈 톡방 */
+.chatempty{margin:auto;padding:22px 16px;text-align:center;color:var(--ink-sub);font-size:12px;line-height:1.6}
+.chatempty .ce-eyes{width:74px;height:48px;margin:0 auto 8px;display:block}
+.chatempty .ce-big{font-family:var(--font-d);font-size:15px;color:var(--ink);margin-bottom:4px}
+.chatempty .ce-eg{margin:10px auto 0;max-width:240px;padding:8px 10px;border-radius:12px;background:var(--card);border:1.5px dashed var(--line-strong);font-size:12px;color:var(--ink-sub)}
+
+/* 첨부한 물건 · 물건 고르기 */
+.chatattach{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 4px 0}
+.chatattach[hidden]{display:none}
+.atag{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px 4px 10px;border-radius:999px;background:var(--butter);border:1.5px solid var(--butter-deep);font-size:11.5px;font-weight:700;color:var(--ink)}
+.atag b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:168px}
+.atag .atagx{width:18px;height:18px;border-radius:50%;background:var(--card);border:1px solid var(--line-strong);color:var(--ink-sub);font-size:10px;display:grid;place-items:center;flex:0 0 auto;line-height:1}
+
+.chatpicker{max-height:33vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:8px 2px 0;padding:6px;border:1.5px solid var(--line-strong);border-radius:16px;background:var(--card);box-shadow:0 -4px 14px rgba(36,30,27,.06)}
+.chatpicker[hidden]{display:none}
+.cpktit{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 6px 6px;font-size:11px;font-weight:800;color:var(--ink-sub)}
+.cpktit span{font-weight:600;color:var(--ink-mute)}
+.cpk{display:flex;align-items:center;gap:8px;width:100%;padding:8px;border-radius:11px;text-align:left}
+.cpk:active,.cpk:hover{background:var(--bg2)}
+.cpk .rbadge{flex:0 0 auto;max-width:88px}
+.cpk .cpkn{flex:1;min-width:0;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpk .cpkd{flex:0 0 auto;font-size:10.5px;color:var(--ink-mute);max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpkempty{padding:14px 10px;text-align:center;font-size:12px;color:var(--ink-sub)}
+
+/* 입력줄 */
+.chatbar{display:flex;align-items:center;gap:6px;padding:9px 3px 2px;margin-top:4px}
+.chatpick{flex:0 0 auto;width:40px;height:40px;border-radius:13px;background:var(--butter);border:1.5px solid var(--line-strong);font-size:18px;line-height:1;display:grid;place-items:center;transition:background .15s,border-color .15s,transform .12s}
+.chatpick:active{transform:scale(.95)}
+.chatpick.on{background:var(--accent-soft);border-color:var(--accent)}
+.chatin{flex:1;min-width:0;height:40px;padding:0 13px;border-radius:13px;border:1.5px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:13.5px;outline:none;-webkit-appearance:none;appearance:none}
+.chatin::placeholder{color:var(--ink-mute)}
+.chatin:focus{border-color:var(--ink)}
+.chatin:disabled{background:var(--bg2);color:var(--ink-mute)}
+.chatsend{flex:0 0 auto;height:40px;padding:0 13px;border-radius:13px;background:var(--accent);border:1.5px solid var(--accent-deep);box-shadow:0 2px 0 var(--accent-deep);color:#fff;font-family:var(--font-d);font-size:13px;letter-spacing:-.2px;transition:transform .12s,box-shadow .12s}
+.chatsend:active{transform:translateY(1px);box-shadow:0 1px 0 var(--accent-deep)}
+.chatsend:disabled{opacity:.45;box-shadow:none;transform:none}
+@media (max-width:360px){
+  .chatbtn{width:36px;height:36px;font-size:15px}
+  .chatsend{padding:0 10px;font-size:12px}
+  .chatin{font-size:13px}
+}
+
+/* ---------- 좁은 폰: 상단에 💬 톡방 버튼이 들어와도 '찾아줘'가 한 줄로 ---------- */
+@media (max-width:430px){
+  .top{gap:9px}
+  .eye-badge{width:74px;height:60px;border-radius:20px}
+  .eyes{width:62px;height:37px}
+  .chatbtn{width:38px;height:38px}
+  .brand h1{font-size:25px;white-space:nowrap}
+  .brand p{font-size:11px}
+  .housepill{padding:6px 9px 6px 7px;gap:5px}
+}
+@media (max-width:340px){
+  .hp-avs{display:none}
+  .housepill{padding:6px 8px}
+  .brand h1{font-size:23px}
+}
