@@ -4735,10 +4735,11 @@
       return;
     }
     p.innerHTML = head + items.slice().sort(byCreated).map(function (it) {
+      /* 물건 이름만 또렷한 태그 — 방·세부 위치는 오른쪽에 조용한 회색 글씨 */
+      var where = [roomName(it.room_id), it.detail].filter(function (v) { return !!v; }).join(' · ');
       return '<button type="button" class="npk" data-npk="' + esc(it.id) + '">'
-        + '<span class="rbadge">' + esc(roomName(it.room_id)) + '</span>'
-        + '<b>' + esc(it.name) + '</b>'
-        + (it.detail ? '<span class="npkd">' + esc(it.detail) + '</span>' : '')
+        + '<span class="npktag">' + esc(it.name) + '</span>'
+        + '<span class="npkd">' + esc(where) + '</span>'
         + '</button>';
     }).join('');
   }
