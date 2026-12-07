@@ -913,6 +913,8 @@
     [[84,52],[26,117],[106,133],[150,138],[206,120],[300,118],[324,140],[28,60]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
+    /* 생각 말풍선 점 — 강아지 머리 오른쪽 위에서 둥근 말풍선 왼쪽 아래로 톡톡 (작은 원 → 조금 큰 원) */
+    out.push('<g class="pup-dots"><circle cx="88.5" cy="78.5" r="2.5"/><circle cx="95" cy="72.5" r="3.4"/></g>');
     /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 모두에게 한마디 남기는 시트가 열립니다) */
     out.push('<g class="pup-tap" data-pup="1">' + pupArt(58, 131, 1.8) + '</g>');
     return out.join('');
@@ -923,7 +925,7 @@
        lines 배열 안 { kind:'pup_line', text, by, by_name, at } 한 줄.
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
-  var PUP_DEFAULT = '모두에게 한마디 남겨 보세요';
+  var PUP_DEFAULT = '가족에게 한마디 남겨 보세요';
   var PUP_MAX = 40;
 
   function pupStoreKey() { return 'findme_pupline_' + (house ? house.id : 'none'); }
@@ -938,8 +940,8 @@
     } catch (e) { return null; }
   }
 
-  /* ---- 말풍선 모양: 크기에 맞춰 알약 + 삐죽 꼬리를 한 붓(path)으로 그립니다.
-     테두리를 면이 아니라 stroke 로 그리니 꼬리와 본체가 어긋나지 않습니다. */
+  /* ---- 말풍선 모양: 크기에 맞춰 둥근 알약(꼬리 없음)을 한 붓(path)으로 그립니다.
+     강아지에서 말풍선으로는 아래 그린 작은 동그라미 두 개(생각 말풍선 점)가 이어 줍니다. */
   var lastPupShape = '';
   function drawPupBubble() {
     var btn = $('#pupNote');
@@ -951,22 +953,17 @@
     if (!w || !h) return;
     var key = w + 'x' + h;
     if (key === lastPupShape) return;
-    /* 말풍선이 작을수록 꼬리도 조금 작게 (320px 에서 과해 보이지 않게) */
     var n = function (v) { return Math.round(v * 100) / 100; };
-    var k = Math.max(0.78, Math.min(1, w / 212));
     var m = 1;                                  /* 테두리 2px 가 잘리지 않게 1px 안쪽 */
-    var R = Math.min(17, (h - 2 * m) / 2);      /* 모서리 — 높이의 절반까지(알약) */
     var W = w - m, H = h - m;
-    var tipX = 2 * k, tipY = 11 * k;            /* 꼬리 끝 — 왼쪽 아래로 */
-    var baseX = 18 * k;                         /* 꼬리가 아래 테두리에 붙는 곳 */
+    var R = Math.min((h - 2 * m) / 2, (w - 2 * m) / 2);   /* 모서리 = 높이의 절반 → 완전한 알약 */
     var d = 'M' + n(m + R) + ' ' + n(m)
       + 'L' + n(W - R) + ' ' + n(m)
       + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(W) + ' ' + n(m + R)
       + 'L' + n(W) + ' ' + n(H - R)
       + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(W - R) + ' ' + n(H)
-      + 'L' + n(baseX) + ' ' + n(H)
-      + 'Q' + n(baseX - 6.5 * k) + ' ' + n(H + 8.5 * k) + ' ' + n(tipX) + ' ' + n(H + tipY)
-      + 'Q' + n(tipX - 1.8 * k) + ' ' + n(H + 5.5 * k) + ' ' + n(m) + ' ' + n(H - 7 * k)
+      + 'L' + n(m + R) + ' ' + n(H)
+      + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(m) + ' ' + n(H - R)
       + 'L' + n(m) + ' ' + n(m + R)
       + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(m + R) + ' ' + n(m) + 'Z';
     var path = svg.querySelector('path');
@@ -1100,6 +1097,7 @@
     pupOpen = true;
     paintPupSheet();
     openSheetEl($('#pupWrap'));
+    pupKeyboardFit();
     setTimeout(function () {
       var inp = $('#pupInput');
       if (!inp) return;
@@ -1110,6 +1108,27 @@
   function closePupSheet() {
     pupOpen = false;
     closeSheetEl($('#pupWrap'));
+    pupKeyboardFit();
+  }
+
+  /* 폰에서 키보드가 올라오면 시트가 키보드에 가리지 않게 그 높이만큼 띄웁니다.
+     레이아웃 뷰포트가 줄어드는 브라우저에서는 자동으로 0 이 됩니다. */
+  function pupKeyboardFit() {
+    var wrap = $('#pupWrap');
+    if (!wrap) return;
+    var vv = window.visualViewport;
+    var kb = 0;
+    if (vv && (!vv.scale || vv.scale <= 1.05)) {
+      kb = Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0));
+      if (kb < 80) kb = 0;
+    }
+    if (kb > 0) {
+      wrap.style.setProperty('--pup-kb', kb + 'px');
+      wrap.classList.add('lifted');
+    } else {
+      wrap.style.removeProperty('--pup-kb');
+      wrap.classList.remove('lifted');
+    }
   }
 
   async function submitPup() {
@@ -3805,6 +3824,12 @@
     if (pupClearBtn) pupClearBtn.addEventListener('click', function () { clearPup(); });
     var pupInp = $('#pupInput');
     if (pupInp) {
+      /* 키보드가 올라오면 시트를 그만큼 위로 */
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', pupKeyboardFit);
+        window.visualViewport.addEventListener('scroll', pupKeyboardFit);
+      }
+      window.addEventListener('resize', pupKeyboardFit);
       pupInp.addEventListener('input', function () {
         var c = $('#pupCount');
         if (c) c.textContent = String(pupInp.value.length);
