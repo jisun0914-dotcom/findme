@@ -2436,7 +2436,7 @@
   var editingMe = false, pickColor = false, addingHouse = false;
 
   function openFam() {
-    editingMe = false; pickColor = false; addingHouse = false;
+    editingMe = false; pickColor = false; pickChar = false; addingHouse = false;
     renderFam();
     openSheetEl(famWrap);
     famOpen = true;
