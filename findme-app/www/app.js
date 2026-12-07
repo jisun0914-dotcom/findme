@@ -4062,7 +4062,9 @@
         : '<button type="button" class="npick" data-npick="' + i + '"><span aria-hidden="true">📦</span> 물건 고르기</button>';
       return '<div class="nrow" data-row="' + i + '">'
         + '<span class="nnum">' + (i + 1) + '</span>'
-        + '<div class="nrowbody">' + pick
+        + '<div class="nrowbody"><div class="nrowtop">' + pick
+          + (r.done ? '<span class="ndonehint">✅ ' + esc(r.done_by || '완료') + ' 완료</span>' : '')
+        + '</div>'
           + '<input class="ntext" type="text" data-ntext="' + i + '" maxlength="40" value="' + esc(r.text || '') + '"'
           + ' placeholder="가족에게 한마디 (예: 꺼내서 먹어)" aria-label="' + (i + 1) + '번 퀘스트 내용" />'
         + '</div>'
