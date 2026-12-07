@@ -1,20 +1,23 @@
 /**
- * 찾아줘 👀 — 🔔 가족 퀘스트 푸시 알림 (Firebase Cloud Messaging v1)
+ * 찾아줘 👀 — 🔔 To. 받는 사람 쪽지 푸시 알림 (Firebase Cloud Messaging v1)
  * ============================================================================
  * Edge Function 이름: send-quest-push
  *
- * 앱에서 퀘스트를 저장하면(새 줄이 생기거나 내용이 바뀌면) 앱이 이 함수를 부릅니다.
+ * 앱에서 쪽지를 저장하면(새 줄이 생기거나 내용이 바뀌면) 앱이 이 함수를 부릅니다.
  *   1) 요청자의 로그인 JWT 를 확인하고,
  *   2) 요청자가 그 house_id 의 가족인지 확인한 뒤,
- *   3) house_notices 에 저장된 그 사람 몫 퀘스트의 첫 줄을 알림 문구로 만들고,
- *   4) 같은 집 **다른 가족**(user_id !== 요청자)의 push_tokens 토큰으로 FCM 에 보냅니다.
+ *   3) house_notices 에 저장된 그 쪽지의 첫 줄을 알림 문구로 만들고,
+ *   4) 받는 사람 폰의 push_tokens 토큰으로만 FCM 에 보냅니다.
  *
  * 요청 (POST, Authorization: Bearer <사용자 access token>)
- *   { house_id: uuid, role_user_id: uuid, dryRun?: boolean }
+ *   { house_id: uuid, role_user_id?: uuid | "all", target_user_id?: uuid | null, dryRun?: boolean }
+ *     · role_user_id   — 쪽지가 적힌 칸(알림 문구를 만들 줄). 없으면 target_user_id 를 씁니다.
+ *     · target_user_id — 받는 사람. 있으면 **그 사람 토큰에만** 보냅니다.
+ *                        없으면(또는 "all") 같은 집 다른 가족 모두에게 (예전과 같은 동작).
  *
  * 응답
  *   { ok: true, sent: n, failed: n, removed: n, title, body }
- *   { ok: true, sent: 0, skipped: "no_tokens" | "no_lines" }
+ *   { ok: true, sent: 0, skipped: "no_tokens" | "no_lines" | "self" }
  *   dryRun: { ok: true, dryRun: true, auth: "ok"|"failed", recipients: n, title, body }
  *
  * 준비물
@@ -43,6 +46,8 @@ const corsHeaders = {
 type Line = {
   kind?: string;
   role?: string | null;
+  by?: string | null;
+  by_name?: string | null;
   item_id?: string | null;
   name?: string | null;
   text?: string | null;
@@ -91,17 +96,22 @@ Deno.serve(async (req: Request) => {
   }
 
   // 2) 요청 본문
-  let body: { house_id?: string; role_user_id?: string; dryRun?: boolean };
+  let body: { house_id?: string; role_user_id?: string; target_user_id?: string | null; dryRun?: boolean };
   try {
     body = await req.json();
   } catch (_e) {
     return json({ error: "요청 형식이 올바르지 않습니다." }, 400);
   }
   const houseId = String(body.house_id || "").trim();
-  const roleId = String(body.role_user_id || "").trim();
+  const roleRaw = String(body.role_user_id || "").trim();
+  const targetRaw = String(body.target_user_id || "").trim();
+  /* target_user_id 가 없거나 'all' 이면 예전처럼 같은 집 다른 가족 모두에게 */
+  const toAll = !targetRaw || targetRaw === "all";
+  /* 알림 문구를 만들 칸 — role_user_id 가 우선, 없으면 받는 사람 칸 */
+  const contentKey = roleRaw || (toAll ? "all" : targetRaw);
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuid.test(houseId) || !uuid.test(roleId)) {
-    return json({ error: "house_id · role_user_id 가 올바르지 않습니다." }, 400);
+  if (!uuid.test(houseId) || (!toAll && !uuid.test(targetRaw))) {
+    return json({ error: "house_id · target_user_id 가 올바르지 않습니다." }, 400);
   }
 
   // 3) 이 집의 가족인지 (요청자 · 알림의 주인 둘 다)
@@ -114,15 +124,20 @@ Deno.serve(async (req: Request) => {
     return json({ error: "가족 정보를 읽지 못했습니다." }, 500);
   }
   const rows = (mem.data || []) as { user_id: string; display_name: string | null }[];
-  if (!rows.some((m) => m.user_id === meId)) {
+  const meRow = rows.find((m) => m.user_id === meId);
+  if (!meRow) {
     return json({ error: "이 집의 가족만 알림을 보낼 수 있습니다." }, 403);
   }
-  const roleRow = rows.find((m) => m.user_id === roleId);
-  if (!roleRow) {
-    return json({ error: "알림의 주인이 이 집 가족이 아닙니다." }, 403);
+  const targetRow = toAll ? null : rows.find((m) => m.user_id === targetRaw);
+  if (!toAll && !targetRow) {
+    return json({ error: "받는 사람이 이 집 가족이 아닙니다." }, 403);
   }
+  /* 받는 사람 — To. 이름이면 그 사람 한 명, To. 가족이면 나를 뺀 집안 모두 */
+  const recipientIds = toAll
+    ? rows.map((m) => m.user_id).filter((id) => id !== meId)
+    : [targetRaw].filter((id) => id !== meId);
 
-  // 4) 알림 문구 — house_notices 에 저장된 그 사람 몫 첫 줄
+  // 4) 알림 문구 — house_notices 에 저장된 그 칸의 첫 줄
   const nr = await asUser
     .from("house_notices")
     .select("lines")
@@ -130,9 +145,11 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
   if (nr.error) {
     console.error("house_notices 조회 실패", nr.error.message);
-    return json({ error: "퀘스트를 읽지 못했습니다." }, 500);
+    return json({ error: "쪽지를 읽지 못했습니다." }, 500);
   }
-  const lines = ((nr.data?.lines as Line[]) || []).filter((l) => l && !l.kind && l.role === roleId);
+  const lines = ((nr.data?.lines as Line[]) || []).filter(
+    (l) => l && !l.kind && String(l.role || "all") === contentKey,
+  );
   const contentLines = lines.filter((l) => l.item_id || String(l.text || "").trim());
   if (!contentLines.length) {
     return json({ ok: true, sent: 0, skipped: "no_lines" });
@@ -141,9 +158,10 @@ Deno.serve(async (req: Request) => {
   const name = clip(first.name, 30);
   const text = clip(first.text, MAX_BODY);
   const summary = name && text ? `${name} · ${text}` : (text || name);
-  const roleName = clip(roleRow.display_name, 20) || "가족";
-  const title = `📢 ${roleName}의 퀘스트`;
-  const bodyText = summary || "새 퀘스트가 도착했어요";
+  const toName = toAll ? "가족" : (clip(targetRow?.display_name, 20) || "가족");
+  const fromName = clip(meRow.display_name, 20) || "가족";
+  const title = `💌 To. ${toName} (From. ${fromName})`;
+  const bodyText = summary || "새 쪽지가 도착했어요";
 
   if (!serviceKey) {
     console.error("SUPABASE_SERVICE_ROLE_KEY 가 없습니다");
@@ -154,12 +172,14 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const tr = await admin
-    .from("push_tokens")
-    .select("token")
-    .eq("house_id", houseId)
-    .neq("user_id", meId)
-    .limit(MAX_TOKENS);
+  const tr = recipientIds.length
+    ? await admin
+      .from("push_tokens")
+      .select("token")
+      .eq("house_id", houseId)
+      .in("user_id", recipientIds)
+      .limit(MAX_TOKENS)
+    : { data: [] as { token: string }[], error: null };
   if (tr.error) {
     console.error("push_tokens 조회 실패", tr.error.message);
     return json({ error: "알림 토큰을 읽지 못했습니다." }, 500);
@@ -187,6 +207,10 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (!recipientIds.length) {
+    return json({ ok: true, sent: 0, skipped: "self", title, body: bodyText });
+  }
+
   if (!tokens.length) {
     return json({ ok: true, sent: 0, skipped: "no_tokens", title, body: bodyText });
   }
@@ -203,7 +227,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id || "findme-b42f7"}/messages:send`;
-  const data = { type: "quest", house_id: houseId, role_user_id: roleId };
+  const data = { type: "quest", house_id: houseId, to: contentKey, role_user_id: contentKey };
   const results = await Promise.all(
     tokens.map((t) => sendOne(endpoint, bearer, t, title, bodyText, data)),
   );

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-08" />
+<link rel="stylesheet" href="styles.css?v=20261207-09" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -120,7 +120,7 @@
 
     <div class="obcard">
       <h3>나를 뭐라고 부를까요?</h3>
-      <p class="obs">퀘스트 칩에 이 이름과 얼굴이 보여요. 집에서 부르는 호칭으로 적어 주세요.</p>
+      <p class="obs">'To. 이름' 칩에 이 이름과 얼굴이 보여요. 집에서 부르는 호칭으로 적어 주세요.</p>
       <div class="field">
         <label for="obMyName">집에서 부르는 호칭 <span class="opt">(가족에게 보일 이름)</span></label>
         <input class="inp" id="obMyName" maxlength="12" placeholder="예) 엄마, 아빠, 유안" autocomplete="name" />
@@ -232,11 +232,11 @@
           <svg class="house hyard" id="houseYard" viewBox="0 0 340 220" aria-hidden="true"></svg>
           <div class="yardnote" id="yardNote">
             <div class="momwrap" id="roleWrap" data-role="mom" aria-hidden="true"><svg class="momart" id="momArt" viewBox="0 0 120 168"></svg></div>
-            <div class="nbub" id="noteBub" role="group" aria-label="엄마의 퀘스트">
-              <div class="qroles" id="roleChips" role="tablist" aria-label="퀘스트 고르기" hidden></div>
-              <div class="nhead"><span class="nttl" id="noteTitle">엄마의 퀘스트</span><span class="nnew" id="noteNew" hidden>NEW</span><span class="nclear" id="noteClear" hidden>🎉 오늘 퀘스트 클리어!</span></div>
+            <div class="nbub" id="noteBub" role="group" aria-label="To. 가족 쪽지">
+              <div class="qroles" id="roleChips" role="tablist" aria-label="받는 사람 고르기" hidden></div>
+              <div class="nhead"><span class="nttl" id="noteTitle">To. 가족</span><span class="nnew" id="noteNew" hidden>NEW</span><span class="nfrom" id="noteFrom" hidden></span><span class="nclear" id="noteClear" hidden>🎉 다 했어요!</span></div>
               <div class="nlist" id="noteList" aria-live="polite"></div>
-              <button type="button" class="nedit" id="noteEdit" aria-label="공지사항 고치기" title="공지사항 고치기">✏️</button>
+              <button type="button" class="nedit" id="noteEdit" aria-label="쪽지 고치기" title="쪽지 고치기">✏️</button>
             </div>
           </div>
         </div>
@@ -330,7 +330,7 @@
 </div>
 
 <!-- =====================================================================
-     엄마의 퀘스트 고치기
+     받는 사람에게 쓰기
      · 한 줄 = 공지 하나. 그 줄에 우리 집 물건을 골라 붙이면
        말풍선에서 그 물건 이름을 눌러 바로 위치를 열 수 있어요.
      ===================================================================== -->
@@ -339,7 +339,7 @@
   <form class="sheet nsheet" id="noticeForm" autocomplete="off">
     <div class="grab"></div>
     <div class="sheethead">
-      <h2 id="noticeTitle">엄마의 퀘스트 수정</h2>
+      <h2 id="noticeTitle">To. 가족에게 쓰기</h2>
       <button type="button" class="xbtn" data-close-notice aria-label="닫기">✕</button>
     </div>
     <p class="nhint" id="noticeHint">물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.</p>
@@ -357,7 +357,7 @@
     <div class="npicker" id="noticePicker" hidden></div>
     <p class="nfoot" id="noticeFoot" hidden></p>
     <div class="sheetfoot">
-      <button type="submit" class="btn primary" id="noticeSave">퀘스트 저장</button>
+      <button type="submit" class="btn primary" id="noticeSave">쪽지 보내기</button>
     </div>
   </form>
 </div>
@@ -457,7 +457,7 @@
     </div>
     <p class="fnote" style="text-align:left;margin:6px 2px 12px">이미 등록한 물건의 ‘등록한 사람’ 이름도 함께 바뀌어요.</p>
 
-    <p class="seclabel">내 캐릭터 <span class="rmeta">퀘스트 칩에 보이는 얼굴</span></p>
+    <p class="seclabel">내 캐릭터 <span class="rmeta">To. 칩에 보이는 얼굴</span></p>
     <div class="setchar" id="setChar"></div>
 
     <p class="seclabel">앱 정보</p>
@@ -505,6 +505,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-08"></script>
+<script src="app.js?v=20261207-09"></script>
 </body>
 </html>

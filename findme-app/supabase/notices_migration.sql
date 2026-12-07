@@ -9,12 +9,14 @@
 --   · RLS            같은 집 가족만 읽고 쓰기
 --   · Realtime       가족이 퀘스트를 고치면 다른 가족 폰에 바로 (앱이 20초마다 한 번 더 받아요)
 --
--- lines 예시 (2026-12-07 퀘스트 칩 = '함께 쓰는 가족' 명단 — 배열 그대로, 줄마다 role·at 만 더했어요)
+-- lines 예시 (2026-12-07 To. 칩 = 'To. 가족'(role:'all') + '함께 쓰는 가족' 명단 — 줄마다 role·by·at 을 적어요)
 --   [{"kind":"role_art","arts":{"<지선 user_id>":"mom","<유안 user_id>":"girl"}},
 --    {"role":"<지선 user_id>","at":"2026-12-07T01:20:00.000Z","item_id":"<사과 uuid>","name":"사과","text":"꺼내서 먹어","done":false,"done_by":null,"done_color":null},
 --    {"role":"<엄마 user_id>","at":"2026-12-07T01:21:00.000Z","item_id":null,"name":null,"text":"퇴근길에 우유 사 오기","done":false,"done_by":null,"done_color":null},
 --    {"role":"<유안 user_id>","at":"2026-12-07T01:22:00.000Z","item_id":null,"name":null,"text":"숙제 먼저 하기","done":true,"done_by":"유안","done_color":2}]
---   · role 은 house_members.user_id — 앱의 퀘스트 칩은 '함께 쓰는 가족' 명단 그대로이고, 칩 이름은 display_name(집에서 부르는 호칭)입니다.
+--   · role 은 받는 사람 — 'all'(To. 가족) 또는 house_members.user_id. 칩 이름은 display_name(집에서 부르는 호칭)입니다.
+--   · by·by_name 은 쓴 사람 — 말풍선 아래 'From. 이름' 으로 보여 줍니다(없으면 예전 줄로 보고 표시하지 않아요).
+--   · 푸시 알림은 받는 사람에게만: To. 이름 → 그 사람 push_tokens, To. 가족 → 작성자를 뺀 집안 모두.
 --   · kind:'role_art' 한 줄은 가족이 직접 고른 캐릭터만 담습니다(엄마·아빠·아들·딸). 없으면 이름 보고 자동으로 고릅니다.
 --   · 예전 줄의 role 'mom' | 'dad' | 'son' 은 명단 차례(1·2·3번째)로 읽고, role 이 없던 아주 예전 줄은 첫 사람 몫으로 읽습니다.
 --   · 이제 없는 가족의 user_id 가 적힌 줄은 화면에 보이지 않습니다(지우지 않고 그대로 둡니다).

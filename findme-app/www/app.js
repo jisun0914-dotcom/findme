@@ -71,18 +71,19 @@
   var reloadTimer = null;
   var initialised = false;
 
-  /* 엄마·아빠·아들 퀘스트 (house_notices) — 집 하나에 퀘스트 한 벌
-     lines 배열 안 줄마다 role('mom'|'dad'|'son')을 적어 세 사람 몫을 함께 담습니다. */
-  var notices = { lines: [], updated_at: '', updated_by_name: '' };  // 지금 집의 공지
+  /* 받는 사람에게 남기는 쪽지 (house_notices) — 집 하나에 한 벌
+     lines 배열 안 줄마다 role 에 받는 사람(user_id) 또는 'all'(가족 전체)을 적습니다. */
+  var notices = { lines: [], updated_at: '', updated_by_name: '' };  // 지금 집의 쪽지
   var noticesReady = true;   // house_notices 표가 있는지 (없으면 이 기기에만 저장)
   var noticeChannel = null;
   var noticeTimer = null;
   var noticeOpen = false;    // 고치기 시트가 열려 있는지
   var noticeRows = [];       // 고치는 중인 줄 { role, at, item_id, name, text }
   var noticePickRow = -1;    // 물건을 고르는 중인 줄 번호
-  var questRole = 'mom';     // 지금 보고 있는 퀘스트 주인 (가족 user_id)
+  var ALL_KEY = 'all';       // 받는 사람 'To. 가족'
+  var questRole = ALL_KEY;   // 지금 보고 있는 받는 사람 ('all' 또는 가족 user_id)
 
-  /* 퀘스트 칩 = '함께 쓰는 가족'(house_members) 명단 그대로.
+  /* 받는 사람 칩 = 'To. 가족' + '함께 쓰는 가족'(house_members) 명단 그대로.
      칩 이름은 멤버의 display_name(집에서 부르는 호칭)이고, 캐릭터는 이름으로 자동 매칭한 뒤
      원하는 사람만 엄마·아빠·아들·딸 네 얼굴 중에서 직접 고릅니다.
      고른 캐릭터는 house_notices.lines 의 { kind:'role_art', arts:{ user_id: art } } 한 줄로
@@ -94,7 +95,7 @@
     { id: 'girl', name: '딸' }
   ];
   var roleArts = {};         // user_id → 고른 캐릭터
-  var charOpen = false;      // 퀘스트 편집 시트의 캐릭터 칸이 펼쳐져 있는지
+  var charOpen = false;      // 쪽지 편집 시트의 캐릭터 칸이 펼쳐져 있는지
   var pickChar = false;      // 가족 목록에서 내 캐릭터를 고르는 중
 
   /* -------------------------------------------------------------- 네이티브 */
@@ -123,8 +124,9 @@
      안드로이드 설치 앱에서만 켭니다 (웹은 브라우저 알림을 쓰지 않아요).
      · 로그인 + 집 입장 → 알림 권한 → PushNotifications.register() → 받은 FCM 토큰을
        Supabase public.push_tokens 에 적습니다 (user_id · house_id · token).
-     · 퀘스트를 저장하면 Edge Function send-quest-push 가 같은 집 다른 가족에게 알림을 보냅니다.
-     · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 퀘스트·물건을 새로 받습니다. */
+     · 쪽지를 저장하면 Edge Function send-quest-push 가 받는 사람 폰에 알림을 보냅니다
+       (To. 가족 → 작성자 말고 집안 모두 · To. 이름 → 그 사람만).
+     · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 쪽지·물건을 새로 받습니다. */
   var PUSH_CHANNEL = 'findme_quest';
   var pushToken = '';        /* 이 기기의 FCM 토큰 */
   var pushStarted = false;   /* 리스너를 한 번만 붙이기 */
@@ -145,7 +147,7 @@
     try {
       if (P.createChannel) {
         await P.createChannel({
-          id: PUSH_CHANNEL, name: '찾아줘 알림', description: '가족 퀘스트와 우리 집 소식',
+          id: PUSH_CHANNEL, name: '찾아줘 알림', description: '받는 사람에게 오는 쪽지와 우리 집 소식',
           importance: 4, visibility: 1, vibration: true
         });
       }
@@ -208,7 +210,7 @@
     var msg = pushTextOf(n);
     if (msg) showToast(msg);
     if (!house) return;
-    loadNotices({ quiet: true });     /* 퀘스트 새로 받기 */
+    loadNotices({ quiet: true });     /* 새 쪽지 받기 */
     queueReload();                    /* 물건·가족 새로 받기 */
   }
 
@@ -218,14 +220,15 @@
     if (!house) return;
     loadNotices({ quiet: true });
     queueReload();
-    if (data.type === 'quest' && data.role_user_id) {
-      setQuestRole(data.role_user_id, { quiet: true });
+    if (data.type === 'quest') {
+      var to = data.to || data.role_user_id;
+      if (to) setQuestRole(to, { quiet: true });
       var bub = $('#noteBub');
       if (bub && bub.scrollIntoView) bub.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
 
-  /* 한 퀘스트 줄의 '내용' 지문 — 완료 체크만 바뀐 것은 알림을 보내지 않습니다 */
+  /* 한 줄의 '내용' 지문 — 완료 체크만 바뀐 것은 알림을 보내지 않습니다 */
   function questSign(l) {
     return [l.item_id || '', l.name || '', String(l.text || '').replace(/\s+/g, ' ').trim()].join('|');
   }
@@ -237,8 +240,13 @@
       return !before[questSign(l)];
     });
     if (!fresh.length) return;
+    /* target_user_id — 있으면 그 사람 폰에만, 없으면(To. 가족) 같은 집 다른 가족 모두에게 */
     sb.functions.invoke('send-quest-push', {
-      body: { house_id: house.id, role_user_id: role }
+      body: {
+        house_id: house.id,
+        role_user_id: role,
+        target_user_id: role === ALL_KEY ? null : role
+      }
     }).catch(function () { /* 알림은 없어도 저장은 됩니다 */ });
   }
 
@@ -1005,7 +1013,7 @@
   }
 
   /* 지도 아래쪽 그림 — 세로로 넓어진 잔디 마당 (벽 아래 g=10 에서 이어집니다)
-     엄마 캐릭터와 '엄마의 퀘스트' 말풍선은 이 위에 HTML 로 얹습니다(.yardnote).
+     마당 캐릭터와 쪽지 말풍선은 이 위에 HTML 로 얹습니다(.yardnote).
      그림은 마당 높이(viewBox 340×220) 안에만 그려서 위 집 지도와 겹치지 않습니다. */
   function sceneYard(){
     var out=[], g=10, H=220;
@@ -3816,7 +3824,7 @@
       if (e.target.closest('.ndone')) return;                                  /* ○ 는 체크만 */
       if (e.target.closest('[data-qrole]')) return;                            /* 역할 칩은 따로 */
       if (!roleLines(questRole).length) { openNoticeEditor(); return; }    /* 빈 말풍선을 누르면 바로 쓰기 */
-      markRoleSeen();                                                      /* 퀘스트를 본 것으로 */
+      markRoleSeen();                                                      /* 쪽지를 본 것으로 */
     });
     $('#roleChips').addEventListener('click', function (e) {
       var b = e.target.closest('[data-qrole]');
@@ -4116,21 +4124,22 @@
     window.addEventListener('offline', function () { showLoadError('인터넷이 끊겼어요. 연결되면 다시 불러올게요.'); });
   }
 
-  /* ================================================================ 엄마의 퀘스트
-     · house_notices 표 한 줄(집 하나에 한 벌)에 lines 배열로 공지를 담습니다.
-       줄 하나 = { item_id, name, text }
+  /* ================================================================ To. 받는 사람 쪽지
+     · house_notices 표 한 줄(집 하나에 한 벌)에 lines 배열로 쪽지를 담습니다.
+       줄 하나 = { role, by, by_name, item_id, name, text }
+       role 은 받는 사람 — 'all'(To. 가족) 또는 가족 user_id.
        item_id 가 있으면 말풍선에 물건 칩으로 보이고, 그 칩을 누르면 그 물건의
        자세한 위치가 바로 열립니다.
      · 표가 아직 없으면(마이그레이션 전) 이 기기(localStorage)에만 저장하고
        시트 아래에 조용히 안내만 합니다. 화면은 그대로 동작합니다.
-     · 가족이 공지를 고치면 Realtime + 20초 조회로 말풍선에 NEW 배지가 뜹니다. */
+     · 받는 사람에게만 푸시 · NEW 배지가 가고, 가족이 고치면 Realtime + 20초 조회로 반영됩니다. */
 
   var NOTICE_MAX = 5;        /* 말풍선에 담기는 줄 수 (넘으면 스크롤) */
   var NOTICE_ROWS_MAX = 5;   /* 시트에서 쓸 수 있는 줄 수 (말풍선에 담기는 수와 같게) */
 
   function noticeStoreKey() { return 'findme_notices_' + (house ? house.id : 'none'); }
 
-  /* ---- 역할 도우미 — '함께 쓰는 가족'(house_members)이 그대로 퀘스트 칩이 됩니다 ---- */
+  /* ---- 받는 사람 도우미 — 'To. 가족' + '함께 쓰는 가족'(house_members)이 그대로 칩이 됩니다 ---- */
   function memberArtOk(a) {
     for (var i = 0; i < MEMBER_ARTS.length; i++) if (MEMBER_ARTS[i].id === a) return a;
     return null;
@@ -4158,9 +4167,24 @@
     return [{ key: myKey(), name: myNickname(), color: 0, mine: true }];
   }
   function roleByKey(key) {
+    if (key === ALL_KEY) return { key: ALL_KEY, name: '가족', color: null, mine: false };
     var list = roleList();
     for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
     return null;
+  }
+  /* 말풍선 칩 차례 = 'To. 가족' → 가족 명단(joined_at 순) */
+  function targetList() {
+    var out = [{ key: ALL_KEY, name: '가족', color: null, mine: false }];
+    return out.concat(roleList());
+  }
+  function targetName(key) {
+    var r = roleByKey(key);
+    return r ? r.name : '가족';
+  }
+  /* 이 받는 사람의 쪽지를 내가 받는 사람으로 볼 수 있는지 (NEW 배지·토스트 판단) */
+  function targetIsMine(key) {
+    if (key === ALL_KEY) return true;          /* To. 가족은 나에게도 온 쪽지 */
+    return key === myKey();
   }
   /* 이름만 보고 캐릭터를 고릅니다 — 엄마·아빠·딸·아들, 모르면 첫 사람은 엄마·나머지는 아들 */
   function artFromName(name, idx) {
@@ -4172,34 +4196,57 @@
     return idx === 0 ? 'mom' : 'son';
   }
   function memberArt(key) {
+    if (key === ALL_KEY) {                                  /* To. 가족 — 쓴 사람(없으면 나) 캐릭터 */
+      var f = fromInfo(ALL_KEY);
+      key = (f && f.id) || myKey();
+    }
     var ov = roleArts[key];
     if (memberArtOk(ov)) return ov;                         /* 직접 고른 캐릭터가 먼저 */
     var list = roleList();
     for (var i = 0; i < list.length; i++) if (list[i].key === key) return artFromName(list[i].name, i);
     return 'mom';
   }
-  function firstRoleKey() { var l = roleList(); return l.length ? l[0].key : 'me'; }
+  function firstRoleKey() { var l = targetList(); return l.length ? l[0].key : ALL_KEY; }
+  /* 제목은 To. {받는 사람}, 그 아래 작게 From. {쓴 사람} */
   function questMeta(key) {
-    var list = roleList(), r = roleByKey(key);
-    if (!r) r = list[0] || { key: myKey(), name: myNickname() };
-    var nm = r.name;
+    var r = roleByKey(key) || { key: ALL_KEY, name: '가족' };
+    var nm = r.name, isAll = r.key === ALL_KEY;
     return {
-      id: r.key, name: nm, art: memberArt(r.key),
-      title: nm + '의 퀘스트',
-      edit: nm + '의 퀘스트 수정',
-      empty: nm + (hasJong(nm) ? '이' : '가') + ' 아직 퀘스트를 안 남겼어요'
+      id: r.key, name: nm, all: isAll, art: memberArt(r.key),
+      title: 'To. ' + nm,
+      edit: 'To. ' + nm,
+      empty: isAll
+        ? '가족 모두에게 남긴 쪽지가 아직 없어요'
+        : nm + '에게 남긴 쪽지가 아직 없어요',
+      to: isAll ? '가족 모두' : nm + '에게만'
     };
+  }
+  /* 그 받는 사람 쪽지를 마지막으로 쓴 사람 (lines 의 by_name → 같은 저장이면 updated_by_name) */
+  function fromInfo(key) {
+    var ls = roleLines(key), best = null;
+    ls.forEach(function (l) {
+      if (!l.by_name) return;
+      if (!best || String(l.at || '') >= String(best.at || '')) best = l;
+    });
+    if (best) return { name: cleanName(best.by_name), id: best.by || null };
+    /* 이 칩이 마지막으로 저장된 묶음이면 남은 updated_by_name 을 씁니다 */
+    var latest = '';
+    ls.forEach(function (l) { if (String(l.at || '') > latest) latest = String(l.at || ''); });
+    if (latest && notices.updated_at && latest === String(notices.updated_at) && notices.updated_by_name)
+      return { name: cleanName(notices.updated_by_name), id: notices.updated_by || null };
+    return null;
   }
   function isMetaLine(l) { return !!(l && l.kind); }
   var LEGACY_ROLE = ['mom', 'dad', 'son', 'girl'];     /* 예전 판이 lines 에 적던 역할 이름 */
   function roleOfLine(l) {
-    if (!l || l.kind) return null;                    /* 설정 줄은 퀘스트가 아니에요 */
+    if (!l || l.kind) return null;                    /* 설정 줄은 쪽지가 아니에요 */
+    if (l.role === ALL_KEY) return ALL_KEY;           /* To. 가족 */
     var list = roleList(), i;
     for (i = 0; i < list.length; i++) if (list[i].key === l.role) return list[i].key;
     var k = l.role ? LEGACY_ROLE.indexOf(l.role) : -1;
     if (k >= 0) return (list[k] || list[list.length - 1] || {}).key || null;   /* 예전 mom·dad·son → 명단 차례대로(모자라면 마지막 사람) */
-    if (l.role) return null;                          /* 이제 없는 가족의 퀘스트는 숨겨요 */
-    return list.length ? list[0].key : null;          /* role 이 없던 아주 예전 줄은 첫 사람 몫 */
+    if (l.role) return null;                          /* 이제 없는 가족의 쪽지는 숨겨요 */
+    return ALL_KEY;                                   /* role 이 없던 아주 예전 줄은 가족 몫 */
   }
   /* lines 안의 캐릭터 설정 줄을 읽어 칩·캐릭터·제목에 반영합니다 */
   function applyRoleArts() {
@@ -4209,10 +4256,10 @@
       var l = ls[i];
       if (l && l.kind === 'role_art' && l.arts && typeof l.arts === 'object') { roleArts = l.arts; break; }
     }
-    var list = roleList(), keep = false;
+    var list = targetList(), keep = false;
     for (var k = 0; k < list.length; k++) if (list[k].key === questRole) keep = true;
-    if (!keep && members.length) {            /* 명단을 알 때만 보던 사람을 바로잡아요 */
-      questRole = list[0].key;
+    if (!keep) {                               /* 보던 받는 사람이 목록에 없으면 To. 가족으로 */
+      questRole = ALL_KEY;
       try { localStorage.setItem(roleStoreKey(), questRole); } catch (e) {}
     }
     renderRoleChips();
@@ -4231,7 +4278,7 @@
     }
     return -1;
   }
-  function roleStamp(role) {                    /* 이 역할에 마지막으로 퀘스트가 적힌 시각 */
+  function roleStamp(role) {                    /* 이 받는 사람에게 마지막으로 쪽지가 적힌 시각 */
     var st = '';
     roleLines(role).forEach(function (l) { if (l.at && String(l.at) > st) st = String(l.at); });
     return st;
@@ -4240,10 +4287,15 @@
   function roleSeenAt(role) {
     try { return localStorage.getItem(roleSeenKey(role)) || ''; } catch (e) { return ''; }
   }
+  /* NEW 배지 — 받는 사람에게만. 내가 쓴 쪽지도 새 소식이 아니에요. */
   function roleUnseen(role) {
+    if (!targetIsMine(role)) return false;       /* 남에게 온 쪽지는 내 새 소식이 아니에요 */
     var st = roleStamp(role);
     if (!st) return false;
-    return st > roleSeenAt(role);
+    if (st <= roleSeenAt(role)) return false;
+    var f = fromInfo(role);
+    if (f && f.id && f.id === myKey()) return false;
+    return true;
   }
   function markRoleSeen(role) {
     role = role || questRole;
@@ -4255,10 +4307,10 @@
   function roleStoreKey() { return 'findme_quest_role_' + (house ? house.id : 'none'); }
   function readQuestRole() {
     try {
-      var r = localStorage.getItem(roleStoreKey()), list = roleList();
-      if (!members.length) return r || myKey();   /* 가족 명단을 아직 못 불러왔으면 저장값 그대로 */
+      var r = localStorage.getItem(roleStoreKey()), list = targetList();
+      if (!members.length) return (r === ALL_KEY) ? ALL_KEY : (r || ALL_KEY);
       for (var i = 0; i < list.length; i++) if (list[i].key === r) return r;
-      return list.length ? list[0].key : myKey();
+      return ALL_KEY;
     } catch (e) { return firstRoleKey(); }
   }
   function roleKeyOf(r) { return [r.item_id || '', r.name || '', r.text || ''].join('|'); }
@@ -4268,30 +4320,33 @@
     var un = roleUnseen(questRole);
     if (n) n.hidden = !un;
     if (b) b.classList.toggle('hasnew', un);
-    var t = $('#noteTitle'); if (t) t.textContent = questMeta(questRole).title;
-    if (b) b.setAttribute('aria-label', questMeta(questRole).title);
+    var meta = questMeta(questRole);
+    var t = $('#noteTitle'); if (t) t.textContent = meta.title;
+    var fr = $('#noteFrom'), f = fromInfo(questRole);
+    if (fr) { fr.hidden = !f; if (f) fr.textContent = 'From. ' + f.name; }
+    if (b) b.setAttribute('aria-label', meta.title + (f ? ' · ' + f.name + ' 보냄' : ''));
   }
 
-  /* 역할 칩 — 가족 명단 그대로. 한 사람뿐이면 칩 줄은 숨기고 제목만 보여요. */
+  /* 받는 사람 칩 — To. 가족 · To. 이름. (가족이 아직 없으면 칩 줄은 숨깁니다) */
   function renderRoleChips() {
     var box = $('#roleChips');
     if (!box) return;
-    var list = roleList();
+    var list = targetList();
     box.hidden = list.length <= 1;
     if (box.hidden) { box.innerHTML = ''; return; }
     box.innerHTML = list.map(function (m) {
       var sel = m.key === questRole;
       return '<button type="button" class="qrole' + (sel ? ' on' : '') + '" role="tab" aria-selected="' + (sel ? 'true' : 'false') + '"'
-        + ' data-qrole="' + esc(m.key) + '" aria-label="' + esc(m.name) + '의 퀘스트 보기">' + esc(m.name) + '<i class="qdot" hidden></i></button>';
+        + ' data-qrole="' + esc(m.key) + '" aria-label="To. ' + esc(m.name) + ' 쪽지 보기">To. ' + esc(m.name) + '<i class="qdot" hidden></i></button>';
     }).join('');
     paintRoleChips();
   }
 
-  /* 칩 — 지금 보는 사람은 진하게, 다른 사람에 새 퀘스트(●)나 안 한 퀘스트(작은 점)가 있으면 점 */
+  /* 칩 — 지금 보는 받는 사람은 진하게, 다른 칩에 새 쪽지(●)나 안 한 쪽지(작은 점)가 있으면 점 */
   function paintRoleChips() {
     var box = $('#roleChips');
     if (!box) return;
-    roleList().forEach(function (m) {
+    targetList().forEach(function (m) {
       var b = box.querySelector('[data-qrole="' + m.key + '"]');
       if (!b) return;
       var on = m.key === questRole;
@@ -4306,10 +4361,10 @@
     });
   }
 
-  /* 캐릭터를 지금 보는 사람 것으로 바꿉니다 (말풍선 제목·칩도 함께) */
+  /* 캐릭터를 지금 보는 받는 사람 것으로 바꿉니다 (말풍선 제목·칩도 함께) */
   function paintRole(role, opts) {
-    if (roleByKey(role)) questRole = role;          /* 명단을 아직 못 불러왔으면 보던 사람 그대로 */
-    else if (members.length) questRole = firstRoleKey();
+    if (roleByKey(role)) questRole = role;          /* 명단을 아직 못 불러왔으면 보던 그대로 */
+    else questRole = ALL_KEY;
     var art = memberArt(questRole);
     var el = $('#momArt'), wrap = $('#roleWrap');
     if (el) el.innerHTML = roleArtClip() + roleArt(art);
@@ -4362,7 +4417,7 @@
     var res = null;
     try {
       res = await sb.from('house_notices')
-        .select('house_id, lines, updated_by_name, updated_at')
+        .select('house_id, lines, updated_by, updated_by_name, updated_at')
         .eq('house_id', hid)
         .maybeSingle();
     } catch (e) {
@@ -4385,7 +4440,7 @@
     noticesReady = true;
     var row = res && res.data;
     if (row && Array.isArray(row.lines)) {
-      notices = { lines: row.lines, updated_at: row.updated_at || '', updated_by_name: row.updated_by_name || '' };
+      notices = { lines: row.lines, updated_at: row.updated_at || '', updated_by: row.updated_by || null, updated_by_name: row.updated_by_name || '' };
       try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
     } else {
       var l2 = readLocalNotices();
@@ -4395,9 +4450,9 @@
     renderNotice();
 
     if (!(opts && opts.quiet === false) && before && notices.updated_at && before !== notices.updated_at && !document.hidden) {
-      var fresh = roleList().filter(function (m) { return roleUnseen(m.key); });
-      if (fresh.length === 1) showToast('📢 ' + fresh[0].name + '의 퀘스트가 새로 왔어요');
-      else if (fresh.length > 1) showToast('📢 새 퀘스트가 ' + fresh.length + '개 왔어요');
+      var fresh = targetList().filter(function (m) { return roleUnseen(m.key); });
+      if (fresh.length === 1) showToast('💌 To. ' + fresh[0].name + ' 새 쪽지가 왔어요');
+      else if (fresh.length > 1) showToast('💌 새 쪽지가 ' + fresh.length + '개 왔어요');
     }
     ownPendingArt();
   }
@@ -4408,13 +4463,17 @@
     var list = $('#noteList');
     if (!list) return;
     var meta = questMeta(questRole);
+    var f = fromInfo(questRole);
     var ttl = $('#noteTitle'); if (ttl) ttl.textContent = meta.title;
-    var bub = $('#noteBub'); if (bub) bub.setAttribute('aria-label', meta.title);
+    var fr = $('#noteFrom');
+    if (fr) { fr.hidden = !f; if (f) fr.textContent = 'From. ' + f.name; }
+    var bub = $('#noteBub');
+    if (bub) bub.setAttribute('aria-label', meta.title + (f ? ' · ' + f.name + ' 보냄' : ''));
 
-    var mine = roleLines(questRole);                     /* 지금 역할의 줄만 */
+    var mine = roleLines(questRole);                     /* 지금 받는 사람의 줄만 */
     var lines = mine.slice(0, NOTICE_MAX);
     if (!lines.length) {
-      list.innerHTML = '<span class="nempty">' + esc(meta.empty) + '<br /><b>✏️</b> 로 첫 퀘스트를 써 보세요</span>';
+      list.innerHTML = '<span class="nempty">' + esc(meta.empty) + '<br /><b>✏️</b>로 첫 쪽지를 써 보세요</span>';
     } else {
       list.innerHTML = lines.map(function (l, k) {
         var i = roleIndexOf(questRole, k);              /* notices.lines 안 전체 번호 */
@@ -4434,7 +4493,7 @@
         var nr = lines.length > 1 ? (k + 1) : '';   /* 한 줄뿐이면 번호는 생략 */
         return '<span class="nline' + (done ? ' done' : '') + '">'
           + '<button type="button" class="ndone' + (done ? ' on' : '') + '" data-ndone="' + i + '"'
-            + ' aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="' + (k + 1) + '번 퀘스트 ' + (done ? '완료 취소' : '완료 체크') + '">'
+            + ' aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="' + (k + 1) + '번 쪽지 ' + (done ? '완료 취소' : '완료 체크') + '">'
             + (done ? '<span aria-hidden="true">✅</span>' : '') + '</button>'
           + (nr ? '<span class="nno">' + nr + '.</span>' : '')
           + '<span class="ntx">' + chip + tx + by + '</span></span>';
@@ -4456,6 +4515,8 @@
     var line = {
       role: role,
       at: lines[i].at || '',
+      by: lines[i].by || null,
+      by_name: lines[i].by_name || null,
       item_id: lines[i].item_id || null,
       name: lines[i].name || null,
       text: lines[i].text || '',
@@ -4466,7 +4527,7 @@
     lines[i] = line;
     saveNotices(lines);              /* 화면 먼저, 서버에도 저장 */
     if (done && roleLines(role).every(function (l) { return !!l.done; })) {
-      showToast(role === questRole ? '🎉 오늘 퀘스트 클리어!' : '🎉 ' + questMeta(role).title + ' 클리어!');
+      showToast(role === questRole ? '🎉 다 했어요!' : '🎉 To. ' + targetName(role) + ' 쪽지 모두 완료!');
     }
   }
 
@@ -4500,7 +4561,8 @@
     if (!house) return;
     var meta = questMeta(questRole);
     noticeRows = roleLines(questRole).slice(0, NOTICE_ROWS_MAX).map(function (l) {
-      var r = { role: questRole, at: l.at || '', item_id: l.item_id || '', name: l.name || '', text: l.text || '',
+      var r = { role: questRole, at: l.at || '', by: l.by || '', by_name: l.by_name || '',
+                item_id: l.item_id || '', name: l.name || '', text: l.text || '',
                 done: !!l.done, done_by: l.done_by || '', done_color: typeof l.done_color === 'number' ? l.done_color : null };
       r._orig = roleKeyOf(r);
       return r;
@@ -4511,7 +4573,9 @@
     toggleCharPanel(false);
     var h = $('#noticeTitle'); if (h) h.textContent = meta.edit;
     var hint = $('#noticeHint');
-    if (hint) hint.textContent = meta.name + ' 몫이에요. 물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.';
+    if (hint) hint.textContent = meta.all
+      ? 'To. 가족 — 집안 모두 받아요(내 폰은 빼고). 물건 이름을 누르면 그 자리가 바로 열려요.'
+      : 'To. ' + meta.name + ' — ' + meta.name + ' 폰에만 알림이 가요. 쪽지는 우리 집 가족 모두 볼 수 있어요.';
     var foot = $('#noticeFoot');
     if (foot) { foot.hidden = noticesReady; foot.textContent = '지금은 이 기기에만 저장돼요'; }
     buildNoticeRows();
@@ -4542,7 +4606,7 @@
           + (r.done ? '<span class="ndonehint">✅ ' + esc(r.done_by || '완료') + ' 완료</span>' : '')
         + '</div>'
           + '<input class="ntext" type="text" data-ntext="' + i + '" maxlength="40" value="' + esc(r.text || '') + '"'
-          + ' placeholder="가족에게 한마디 (예: 꺼내서 먹어)" aria-label="' + (i + 1) + '번 퀘스트 내용" />'
+          + ' placeholder="받는 사람에게 한마디 (예: 꺼내서 먹어)" aria-label="' + (i + 1) + '번 쪽지 내용" />'
         + '</div>'
         + '<button type="button" class="ndel" data-ndel="' + i + '" aria-label="' + (i + 1) + '번 줄 지우기">✕</button>'
         + '</div>';
@@ -4674,7 +4738,7 @@
     }).join('');
     return '<div class="rfaces" role="group" aria-label="' + esc(name) + ' 캐릭터 고르기">' + faces + '</div>';
   }
-  /* 퀘스트 편집 시트의 캐릭터 칸 — 가족 모두 한 줄씩 */
+  /* 쪽지 편집 시트의 캐릭터 칸 — 가족 모두 한 줄씩 */
   function renderCharPanel() {
     var box = $('#charRows');
     if (!box) return;
@@ -4728,12 +4792,13 @@
     var now = new Date().toISOString();
     var lines = noticeRows.map(function (r) {
       var o = { role: role, at: r.at || '',
+                by: r.by || (user ? user.id : null), by_name: r.by_name || myNickname(),
                 item_id: r.item_id || null, name: r.name || null,
                 text: String(r.text || '').replace(/\s+/g, ' ').trim(),
                 done: !!r.done, done_by: r.done ? (r.done_by || null) : null,
                 done_color: r.done ? (typeof r.done_color === 'number' ? r.done_color : null) : null };
-      /* 새로 쓴 줄만 지금 시각 — 그대로 둔 줄은 처음 적힌 시각을 지켜요 */
-      if (!o.at || (r._orig && r._orig !== roleKeyOf(o))) o.at = now;
+      /* 새로 쓴 줄만 지금 시각·지금 쓴 사람 — 그대로 둔 줄은 처음 적힌 것을 지켜요 */
+      if (!o.at || (r._orig && r._orig !== roleKeyOf(o))) { o.at = now; o.by = user ? user.id : null; o.by_name = myNickname(); }
       return o;
     }).filter(function (l) { return !!l.item_id || !!l.text; }).slice(0, NOTICE_MAX);
     var btn = $('#noticeSave');
@@ -4741,28 +4806,30 @@
     try {
       var ok = await saveNotices(mergeRoleLines(role, lines), role);
       closeNoticeEditor();
-      if (ok) showToast(lines.length ? meta.title + '를 가족에게 알렸어요' : meta.title + '를 지웠어요');
-      else showToast(meta.title + '를 이 기기에만 저장했어요');
+      var who = meta.all ? '가족' : meta.name;
+      if (ok) showToast(lines.length ? who + '에게 쪽지를 보냈어요' : who + ' 쪽지를 지웠어요');
+      else showToast(who + ' 쪽지를 이 기기에만 저장했어요');
     } finally {
       if (btn) btn.disabled = false;
     }
   }
 
-  /* 지금 역할의 줄만 갈아 끼우고 다른 역할의 줄은 그대로 둡니다 */
+  /* 지금 받는 사람의 줄만 갈아 끼우고 다른 사람 몫 줄은 그대로 둡니다 */
   function mergeRoleLines(role, roleLines_) {
     var all = notices.lines || [];
     var stamp = notices.updated_at || new Date().toISOString();
     var out = [], placed = false;
     for (var i = 0; i < all.length; i++) {
       var l = all[i];
-      if (isMetaLine(l)) { out.push(l); continue; }          /* 역할 설정 줄은 그대로 */
+      if (isMetaLine(l)) { out.push(l); continue; }          /* 캐릭터 설정 줄은 그대로 */
       if (roleOfLine(l) === role) {
         if (!placed) { out = out.concat(roleLines_); placed = true; }
         continue;
       }
       /* 예전 줄(role·at 이 없던 줄)에도 처음 적힌 시각을 붙여 둡니다 */
       out.push(l.at ? l : {
-        role: roleOfLine(l), at: stamp, item_id: l.item_id || null, name: l.name || null, text: l.text || '',
+        role: roleOfLine(l), at: stamp, by: l.by || null, by_name: l.by_name || null,
+        item_id: l.item_id || null, name: l.name || null, text: l.text || '',
         done: !!l.done, done_by: l.done_by || null,
         done_color: typeof l.done_color === 'number' ? l.done_color : null
       });
@@ -4775,9 +4842,9 @@
     var at = new Date().toISOString();
     var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
     var pushRole = role || questRole;
-    var pushBefore = {};                 /* 저장 전 이 사람의 퀘스트 — 새 줄인지 비교용 */
+    var pushBefore = {};                 /* 저장 전 이 받는 사람의 쪽지 — 새 줄인지 비교용 */
     roleLines(pushRole).forEach(function (l) { pushBefore[questSign(l)] = 1; });
-    notices = { lines: lines, updated_at: at, updated_by_name: byName };
+    notices = { lines: lines, updated_at: at, updated_by: user ? user.id : null, updated_by_name: byName };
     try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
     applyRoleArts();
     renderNotice();
@@ -4794,7 +4861,7 @@
       noticesReady = true;
       if (res && res.data && res.data.updated_at) notices.updated_at = res.data.updated_at;
       var foot = $('#noticeFoot'); if (foot) foot.hidden = true;
-      markRoleSeen(role || questRole);      /* 내가 쓴 퀘스트는 새 퀘스트가 아니에요 */
+      markRoleSeen(role || questRole);      /* 내가 쓴 쪽지는 새 쪽지가 아니에요 */
       renderNotice();
       notifyQuest(pushRole, lines, pushBefore);   /* 🔔 같은 집 다른 가족 폰으로 */
       return true;
