@@ -71,17 +71,14 @@
   var reloadTimer = null;
   var initialised = false;
 
-  /* 가족 톡방 (house_messages) */
-  var chatMsgs = [];         // 지금 집의 메시지 (오래된 것 → 새 것)
-  var chatReady = true;      // house_messages 표가 있는지 (없으면 조용히 안내만)
-  var chatOpen = false;
-  var chatSending = false;
-  var chatAttach = null;     // 입력줄에 붙인 물건 (findme_items 행)
-  var chatPickerOpen = false;
-  var chatChannel = null;
-  var chatTimer = null;
-  var chatPollTick = 0;
-  var chatSig = '';          // 화면에 그린 메시지 지문 (같으면 다시 그리지 않아 스크롤이 튀지 않아요)
+  /* 엄마의 퀘스트 (house_notices) — 집 하나에 퀘스트 한 벌 */
+  var notices = { lines: [], updated_at: '', updated_by_name: '' };  // 지금 집의 공지
+  var noticesReady = true;   // house_notices 표가 있는지 (없으면 이 기기에만 저장)
+  var noticeChannel = null;
+  var noticeTimer = null;
+  var noticeOpen = false;    // 고치기 시트가 열려 있는지
+  var noticeRows = [];       // 고치는 중인 줄 { item_id, name, text }
+  var noticePickRow = -1;    // 물건을 고르는 중인 줄 번호
 
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
@@ -205,7 +202,7 @@
     photoUrls = {};
     selected = '';
     q = ''; qRaw = '';
-    chatMsgs = []; chatReady = true; chatAttach = null; chatPickerOpen = false;
+    resetNotices();
     try {
       await loadHouseData();
     } catch (e) {
@@ -221,7 +218,7 @@
     renderHouse();
     render();
     startRealtime();
-    startChat();
+    startNoticeWatch();
   }
 
   /* ------------------------------------------------------- 실시간 (가족 동기화) */
@@ -599,8 +596,8 @@
   async function signOut() {
     try { await sb.auth.signOut(); } catch (e) {}
     stopRealtime();
-    stopChat();
-    chatMsgs = []; chatAttach = null; chatReady = true;
+    stopNoticeWatch();
+    resetNotices();
     user = null; house = null; houses = []; members = []; rooms = []; items = []; me = null; photoUrls = {};
     closeAllSheets();
     showAuth();
@@ -857,27 +854,71 @@
     return out.join('');
   }
 
-  /* 지도 아래쪽 그림 — 잔디·관목·화분·현관 매트·강아지 (벽 아래 g=12 에서 이어집니다) */
+  /* 지도 아래쪽 그림 — 세로로 넓어진 잔디 마당 (벽 아래 g=10 에서 이어집니다)
+     엄마 캐릭터와 '엄마의 퀘스트' 말풍선은 이 위에 HTML 로 얹습니다(.yardnote).
+     그림은 마당 높이(viewBox 340×220) 안에만 그려서 위 집 지도와 겹치지 않습니다. */
   function sceneYard(){
-    var out=[], g=12, H=58;
+    var out=[], g=10, H=220;
     out.push('<path class="grass" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+' L340 '+H+' L0 '+H+' Z"/>');
-    out.push(bushPuff(30,g+11,1));
-    out.push(bushPuff(311,g+13,0.94));
-    out.push('<path class="leaf" d="M118 '+(g+21)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
-    out.push('<path class="leaf" d="M118 '+(g+20)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
-    out.push('<path class="leaf" d="M118 '+(g+20)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
-    out.push('<rect class="pot" x="107" y="'+(g+21)+'" width="22" height="4" rx="2"/>');
-    out.push('<path class="pot" d="M108 '+(g+24)+'h20l-3 10h-14z"/>');
-    out.push('<rect class="mat" x="144" y="'+(g+10)+'" width="52" height="12" rx="6"/>');
-    out.push('<path class="mat-line" d="M154 '+(g+14)+'h10M154 '+(g+18)+'h10"/>');
-    out.push('<ellipse class="stone" cx="212" cy="'+(g+26)+'" rx="9" ry="3.6"/>');
-    out.push('<ellipse class="stone" cx="232" cy="'+(g+34)+'" rx="7.5" ry="3"/>');
-    out.push('<circle class="flower" cx="62" cy="'+(g+17)+'" r="2.6"/><circle class="flower-c" cx="62" cy="'+(g+17)+'" r="1"/>');
-    out.push('<circle class="flower" cx="86" cy="'+(g+31)+'" r="2.2"/><circle class="flower-c" cx="86" cy="'+(g+31)+'" r=".9"/>');
-    out.push('<circle class="flower" cx="243" cy="'+(g+13)+'" r="2.4"/><circle class="flower-c" cx="243" cy="'+(g+13)+'" r=".9"/>');
-    out.push('<circle class="flower" cx="299" cy="'+(g+37)+'" r="2"/><circle class="flower-c" cx="299" cy="'+(g+37)+'" r=".8"/>');
-    out.push(pupArt(270,g+41,1));
+    out.push('<path class="grass-top" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+'"/>');
+    /* 집 앞 소품 — 관목·화분·현관 매트 (벽 바로 아래 띠) */
+    out.push(bushPuff(26,g+15,1));
+    out.push(bushPuff(314,g+17,0.94));
+    out.push('<path class="leaf" d="M120 '+(g+22)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
+    out.push('<path class="leaf" d="M120 '+(g+21)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
+    out.push('<path class="leaf" d="M120 '+(g+21)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
+    out.push('<rect class="pot" x="109" y="'+(g+22)+'" width="22" height="4" rx="2"/>');
+    out.push('<path class="pot" d="M110 '+(g+25)+'h20l-3 10h-14z"/>');
+    out.push('<rect class="mat" x="150" y="'+(g+11)+'" width="52" height="12" rx="6"/>');
+    out.push('<path class="mat-line" d="M160 '+(g+15)+'h10M160 '+(g+19)+'h10"/>');
+    out.push('<ellipse class="stone" cx="224" cy="'+(g+30)+'" rx="9" ry="3.6"/>');
+    out.push('<ellipse class="stone" cx="246" cy="'+(g+40)+'" rx="7.5" ry="3"/>');
+    /* 잔디 결 — 마당이 넓어 보이게 */
+    [[30,72],[16,118],[62,164],[84,198],[150,206],[214,200],[262,212],[316,202],[331,150],[334,96]].forEach(function (p) {
+      var x=p[0], y=p[1];
+      out.push('<path class="tuft" d="M'+x+' '+y+'q-3 -7 -6 -10M'+x+' '+y+'q0 -8 1 -12M'+x+' '+y+'q3 -6 7 -9"/>');
+    });
+    /* 꽃 */
+    [[62,54],[38,102],[76,136],[150,214],[214,216],[300,212],[324,196]].forEach(function (p) {
+      out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
+    });
+    /* 엄마 발치에 앉은 강아지 */
+    out.push(pupArt(106,g+209,0.9));
     return out.join('');
+  }
+
+  /* 마당에 서서 말풍선 쪽으로 손을 흔드는 엄마 (viewBox 120×168) */
+  function momArt(){
+    var arm = function (d) {
+      return '<path d="'+d+'" fill="none" stroke="var(--ink)" stroke-width="12.5" stroke-linecap="round"/>'
+        + '<path d="'+d+'" fill="none" stroke="var(--mom-skin)" stroke-width="8.5" stroke-linecap="round"/>';
+    };
+    return ''
+      + '<ellipse cx="58" cy="161" rx="31" ry="5.6" fill="var(--ink)" opacity=".09"/>'
+      /* 번머리 · 뒤통수 · 얼굴 */
+      + '<circle class="mom-hair" cx="58" cy="15" r="11"/>'
+      + '<circle class="mom-hair-hi" cx="54" cy="11" r="3.2"/>'
+      + '<circle class="mom-hair" cx="58" cy="40" r="24"/>'
+      + '<rect class="mom-skin" x="51" y="56" width="14" height="14" rx="6"/>'
+      + '<circle class="mom-skin" cx="58" cy="41" r="21.5"/>'
+      + '<path class="mom-hair" d="M36.6 40c-.6-14 9-24 21.4-24s22 10 21.4 24c-1.8-6-4.6-9.4-7.8-10.8-4 3.8-10 5.4-17.4 4.4-4.4-.6-7-2-8.8-4.4-3.4 1.6-6.6 4.8-8.8 10.8z"/>'
+      /* 눈 · 볼 · 입 */
+      + '<circle class="mom-ink" cx="50" cy="43" r="2.1"/><circle class="mom-ink" cx="66" cy="43" r="2.1"/>'
+      + '<circle cx="42.5" cy="48" r="3.6" fill="var(--accent)" opacity=".26"/>'
+      + '<circle cx="73.5" cy="48" r="3.6" fill="var(--accent)" opacity=".26"/>'
+      + '<path class="mom-line" d="M53 50.5q5 4.4 10 0"/>'
+      /* 원피스 · 앞치마 */
+      + '<path class="mom-dress" d="M58 66c-12.6 0-20.6 7.4-22.6 19.4L28 141c-.6 4.6 2.6 7.4 7.2 7.4h45.6c4.6 0 7.8-2.8 7.2-7.4l-7.4-55.6C78.6 73.4 70.6 66 58 66z"/>'
+      + '<path class="mom-apron" d="M58 74c-6.6 0-10.8 3.6-10.8 9.4v43.2c0 4.4 4.2 7 10.8 7s10.8-2.6 10.8-7V83.4C68.8 77.6 64.6 74 58 74z"/>'
+      /* 팔 — 한 손은 아래로, 한 손은 말풍선 쪽으로 흔들어요 */
+      + arm('M39 82c-4.6 4.4-7 11-7 18.6')
+      + '<circle class="mom-skin" cx="32" cy="105" r="6"/>'
+      + arm('M77 82c6.4-2.4 12-8.4 14.6-16.4')
+      + '<circle class="mom-skin" cx="93.5" cy="62" r="6.4"/>'
+      + '<path d="M0 .4C-.9 -1.7 -3.7 -1.9 -3.7 .3c0 1.9 2.5 3.3 3.7 4.4C1.2 3.6 3.7 2.2 3.7 .3 3.7 -1.9 .9 -1.7 0 .4Z" transform="translate(101.5,46) scale(1.5)" fill="var(--accent)" opacity=".8"/>'
+      /* 신발 */
+      + '<ellipse class="mom-shoe" cx="47" cy="151" rx="8" ry="4.6"/>'
+      + '<ellipse class="mom-shoe" cx="69" cy="151" rx="8" ry="4.6"/>';
   }
 
   /* 방 칸 하나 = 방 이름 + 작은 방 아이콘 + 그 방 물건 칩 (칩은 끌어서 다른 방으로 옮길 수 있어요) */
@@ -909,6 +950,7 @@
     var top = $('#houseTop'), yard = $('#houseYard'), grid = $('#roomGrid');
     if (top && !top.getAttribute('data-drawn')) { top.innerHTML = sceneTop(); top.setAttribute('data-drawn', '1'); }
     if (yard && !yard.getAttribute('data-drawn')) { yard.innerHTML = sceneYard(); yard.setAttribute('data-drawn', '1'); }
+    renderNotice();
     if (!grid) return;
     var n = Math.max(1, rooms.length);
     grid.innerHTML = rooms.length
@@ -1247,15 +1289,16 @@
     }, 300);
   }
   function closeAllSheets() {
-    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap', '#chatWrap'].forEach(function (s) {
+    ['#sheetWrap', '#detailWrap', '#famWrap', '#roomWrap', '#setWrap', '#noticeWrap'].forEach(function (s) {
       var el = $(s);
       if (el) { el.classList.remove('open'); el.hidden = true; }
     });
     openCount = 0;
     document.body.classList.remove('lock');
     sheetOpen = detailOpen = famOpen = roomOpen = setOpen = false;
-    chatOpen = false;
-    hideChatPicker();
+    noticeOpen = false;
+    noticePickRow = -1;
+    var np = $('#noticePicker'); if (np) np.hidden = true;
   }
 
   /* ============================================================ 자세한 위치 */
@@ -3516,29 +3559,27 @@
     var fab = $('#fab');
     if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
     $('#housePill').addEventListener('click', openFam);
-    $('#chatBtn').addEventListener('click', openChat);
-    var chatForm = $('#chatForm');
-    if (chatForm) chatForm.addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
-    $('#chatPick').addEventListener('click', function () {
-      if (!chatReady) { showToast('가족 톡방 준비 중(DB 설정 필요)'); return; }
-      chatPickerOpen = !chatPickerOpen;
-      this.classList.toggle('on', chatPickerOpen);
-      this.setAttribute('aria-expanded', chatPickerOpen ? 'true' : 'false');
-      renderChatPicker();
-      chatScrollBottom();
+    $('#momArt').innerHTML = momArt();
+    $('#noteEdit').addEventListener('click', function (e) { e.stopPropagation(); openNoticeEditor(); });
+    $('#noteBub').addEventListener('click', function (e) {
+      if (e.target.closest('.nedit')) return;
+      if (e.target.closest('.ndone')) return;                                  /* ○ 는 체크만 */
+      if (!(notices.lines || []).length) { openNoticeEditor(); return; }   /* 빈 말풍선을 누르면 바로 쓰기 */
+      markNoticeSeen();                                                    /* 퀘스트를 본 것으로 */
     });
-    $('#chatPicker').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-cht-pick]');
-      if (!b) return;
-      var it = findItem(b.getAttribute('data-cht-pick'));
-      if (it) { setChatAttach(it); hideChatPicker(); }
-      var ci = $('#chatInput'); if (ci) ci.focus();
+    $('#noteList').addEventListener('click', function (e) {
+      var d = e.target.closest('[data-ndone]');
+      if (!d) return;
+      e.preventDefault();
+      toggleNoticeDone(parseInt(d.getAttribute('data-ndone'), 10));
     });
-    $('#chatAttach').addEventListener('click', function (e) {
-      if (e.target.closest('[data-cht-unpick]')) clearChatAttach();
-    });
+    $('#noticeRows').addEventListener('click', onNoticeRowsClick);
+    $('#noticeRows').addEventListener('input', onNoticeRowsInput);
+    $('#noticeAddRow').addEventListener('click', addNoticeRow);
+    $('#noticePicker').addEventListener('click', onNoticePickerClick);
+    $('#noticeForm').addEventListener('submit', function (e) { e.preventDefault(); saveNoticeFromSheet(); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && house && sb) loadChatMessages({ quiet: true });
+      if (!document.hidden && house && sb) loadNotices({ quiet: true });
     });
     $('#roomEdit').addEventListener('click', openRoomSheet);
     $('#loadErrRetry').addEventListener('click', async function () {
@@ -3788,9 +3829,7 @@
       var addq = e.target.closest('[data-add-q]');
       if (addq) { openSheetNew(selected, qRaw); return; }
       if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }
-      if (e.target.closest('[data-close-chat]')) { closeChat(); return; }
-      var cht = e.target.closest('[data-cht-item]');
-      if (cht) { openChatItem(cht.getAttribute('data-cht-item')); return; }
+      if (e.target.closest('[data-close-notice]')) { closeNoticeEditor(); return; }
       if (e.target.closest('[data-close]')) { closeSheet(); return; }
       if (e.target.closest('[data-close-fam]')) { closeFam(); return; }
       if (e.target.closest('[data-close-room]')) { closeRoomSheet(); return; }
@@ -3802,12 +3841,12 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (zoomOpen) closeZoom();
-      else if (chatPickerOpen) hideChatPicker();
+      else if (noticePickRow >= 0) hideNoticePicker();
       else if (setOpen) closeSettings();
       else if (detailOpen) closeDetail();
       else if (roomOpen) closeRoomSheet();
       else if (famOpen) closeFam();
-      else if (chatOpen) closeChat();
+      else if (noticeOpen) closeNoticeEditor();
       else if (sheetOpen) closeSheet();
     });
 
@@ -3815,408 +3854,352 @@
     window.addEventListener('offline', function () { showLoadError('인터넷이 끊겼어요. 연결되면 다시 불러올게요.'); });
   }
 
-  /* ================================================================ 가족 톡방
-     · house_messages 표 하나로 우리 집 가족끼리 카톡처럼 이야기합니다.
-     · 표가 아직 없으면 앱은 그대로 두고 "가족 톡방 준비 중(DB 설정 필요)"만 보여 줍니다.
-     · 새 메시지는 Realtime + 5초 폴링 + 앱으로 돌아올 때 조회, 세 가지로 받습니다. */
+  /* ================================================================ 엄마의 퀘스트
+     · house_notices 표 한 줄(집 하나에 한 벌)에 lines 배열로 공지를 담습니다.
+       줄 하나 = { item_id, name, text }
+       item_id 가 있으면 말풍선에 물건 칩으로 보이고, 그 칩을 누르면 그 물건의
+       자세한 위치가 바로 열립니다.
+     · 표가 아직 없으면(마이그레이션 전) 이 기기(localStorage)에만 저장하고
+       시트 아래에 조용히 안내만 합니다. 화면은 그대로 동작합니다.
+     · 가족이 공지를 고치면 Realtime + 20초 조회로 말풍선에 NEW 배지가 뜹니다. */
 
-  function chatReadKey() { return 'findme_chat_last_read_' + (house ? house.id : 'none'); }
-  function chatLastRead() {
-    try { return parseInt(localStorage.getItem(chatReadKey()) || '0', 10) || 0; } catch (e) { return 0; }
-  }
-  function chatMaxTs() {
-    var max = 0;
-    chatMsgs.forEach(function (m) { var t = Date.parse(m.created_at || ''); if (t > max) max = t; });
-    return max;
-  }
-  function chatSignature() {
-    return chatMsgs.map(function (m) {
-      return m.id + '|' + (m.item_id || '') + '|' + (m.created_at || '') + '|' + (m.body || '');
-    }).join(',');
-  }
-  function markChatRead() {
-    if (!house) return;
-    /* 서버 시각이 조금 앞서도 새 메시지가 계속 '안 읽음'으로 남지 않게 가장 늦은 시각을 씁니다. */
-    var t = Math.max(Date.now() + 1000, chatMaxTs() + 1000);
-    try { localStorage.setItem(chatReadKey(), String(t)); } catch (e) {}
-    updateChatBadge();
-  }
-  function unreadCount() {
-    if (!chatReady || !user) return 0;
-    var lr = chatLastRead(), n = 0;
-    chatMsgs.forEach(function (m) {
-      if (m.user_id === user.id) return;
-      if (Date.parse(m.created_at || '') > lr) n++;
-    });
-    return n;
-  }
-  function updateChatBadge() {
-    var b = $('#chatBadge'), btn = $('#chatBtn');
-    if (!b) return;
-    var n = unreadCount();
-    b.hidden = n <= 0;
-    b.textContent = n > 9 ? '9+' : String(n);
-    if (btn) btn.classList.toggle('hasnew', n > 0);
-  }
+  var NOTICE_MAX = 5;        /* 말풍선에 담기는 줄 수 (넘으면 스크롤) */
+  var NOTICE_ROWS_MAX = 6;   /* 시트에서 쓸 수 있는 줄 수 */
 
-  function chatSenderColor(m) {
-    var c = parseInt(m.sender_color, 10);
-    if (!isNaN(c) && c >= 0) return c % MEMBER_COLORS;
-    var mc = memberColor(m.sender_name);
-    return mc < 0 ? 0 : mc;
+  function noticeStoreKey() { return 'findme_notices_' + (house ? house.id : 'none'); }
+  function noticeSeenKey() { return 'findme_notices_seen_' + (house ? house.id : 'none'); }
+
+  function noticeSeenAt() {
+    try { return localStorage.getItem(noticeSeenKey()) || ''; } catch (e) { return ''; }
   }
-  function chatTime(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    var h = d.getHours(), mm = d.getMinutes();
-    var hh = h % 12; if (hh === 0) hh = 12;
-    return (h < 12 ? '오전 ' : '오후 ') + hh + ':' + (mm < 10 ? '0' + mm : mm);
+  function noticeUnseen() {
+    if (!notices || !(notices.lines || []).length || !notices.updated_at) return false;
+    return String(notices.updated_at) > noticeSeenAt();
   }
-  function chatDayLabel(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    var now = new Date();
-    var a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    var b = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    var diff = Math.round((b - a) / 86400000);
-    if (diff === 0) return '오늘';
-    if (diff === 1) return '어제';
-    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  function markNoticeSeen() {
+    if (!notices || !notices.updated_at) return;
+    try { localStorage.setItem(noticeSeenKey(), String(notices.updated_at)); } catch (e) {}
+    paintNoticeBadge();
+  }
+  function paintNoticeBadge() {
+    var n = $('#noteNew'), b = $('#noteBub'), c = $('#noteClear');
+    var un = noticeUnseen() && !(c && !c.hidden);
+    if (n) n.hidden = !un;
+    if (b) b.classList.toggle('hasnew', un);
+  }
+  function readLocalNotices() {
+    try {
+      var raw = localStorage.getItem(noticeStoreKey());
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return (o && Array.isArray(o.lines)) ? o : null;
+    } catch (e) { return null; }
+  }
+  function resetNotices() {
+    notices = { lines: [], updated_at: '', updated_by_name: '' };
+    noticesReady = true;
+    noticeOpen = false; noticeRows = []; noticePickRow = -1;
   }
 
-  /* 말풍선 안 물건 위치 카드 — 누르면 그 물건 자세한 위치가 열립니다. */
-  function chatItemCard(it) {
-    var url = it.photo_path ? photoUrl(it.photo_path) : '';
-    var thumb = url
-      ? '<img class="ci-thumb" src="' + esc(url) + '" alt="" loading="lazy" />'
-      : '<span class="ci-noimg" aria-hidden="true">📦</span>';
-    var loc = '';
-    if (it.room_id && roomById(it.room_id)) loc += '<span class="rbadge">' + esc(roomName(it.room_id)) + '</span>';
-    if (it.detail) loc += '<span>' + esc(it.detail) + '</span>';
-    return '<button type="button" class="citem" data-cht-item="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 위치 보기">'
-      + thumb
-      + '<span class="ci-tx">'
-        + '<span class="ci-name"><em aria-hidden="true">🔍</em><b>' + esc(it.name) + '</b> 여기 있어요!</span>'
-        + (loc ? '<span class="ci-loc">' + loc + '</span>' : '')
-      + '</span>'
-      + '<span class="ci-go" aria-hidden="true">›</span>'
-    + '</button>';
-  }
-
-  function chatBubble(m) {
-    var mine = user && m.user_id === user.id;
-    var ci = chatSenderColor(m);
-    var body = String(m.body || '');
-    var it = m.item_id ? findItem(m.item_id) : null;
-    var time = '<span class="ctime">' + esc(chatTime(m.created_at)) + '</span>';
-    var card = it ? chatItemCard(it)
-      : (m.item_id ? '<div class="cbub" style="opacity:.72">첨부한 물건은 지워졌어요</div>' : '');
-    if (!body.trim() && !card) return '';
-    var inner = '';
-    if (body.trim()) {
-      /* 내 말은 오른쪽(시각은 말풍선 왼쪽), 가족 말은 왼쪽(시각은 오른쪽) */
-      inner += '<div class="cline"><div class="cbub">' + esc(body) + '</div>' + time + '</div>';
-      inner += card;
-    } else {
-      inner += card + '<div class="cline">' + time + '</div>';
-    }
-    if (mine) {
-      return '<div class="crow mine"><div class="cbody">' + inner + '</div></div>';
-    }
-    return '<div class="crow mc' + ci + '">'
-      + '<span class="cava" aria-hidden="true">' + esc(initialOf(m.sender_name)) + '</span>'
-      + '<div class="cbody"><span class="cwho">' + esc(m.sender_name || '가족') + '</span>' + inner + '</div>'
-    + '</div>';
-  }
-
-  function chatEmptyHtml() {
-    return '<div class="chatempty">'
-      + '<svg class="ce-eyes" viewBox="0 0 120 74" aria-hidden="true">'
-        + '<ellipse cx="45" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
-        + '<ellipse cx="80" cy="40" rx="18" ry="19" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/>'
-        + '<circle cx="45" cy="46" r="7" fill="var(--ink)"/><circle cx="80" cy="46" r="7" fill="var(--ink)"/>'
-        + '<circle cx="42.5" cy="43" r="2.3" fill="var(--bg)"/><circle cx="77.5" cy="43" r="2.3" fill="var(--bg)"/>'
-        + '<path d="M58 66 q4.5 -4 9 0" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/>'
-      + '</svg>'
-      + '<div class="ce-big">아직 대화가 없어요</div>'
-      + '찾는 물건을 물어보면<br />위치 카드가 같이 떠요.'
-      + '<div class="ce-eg">💬 “여보, 연필깎이 어디 있어?”</div>'
-    + '</div>';
-  }
-
-  function renderChat() {
-    var log = $('#chatLog'), notice = $('#chatNotice');
-    var inp = $('#chatInput'), send = $('#chatSend'), pick = $('#chatPick');
-    if (!log) return;
-    if (notice) {
-      if (!chatReady) {
-        notice.hidden = false;
-        notice.innerHTML = '<b>가족 톡방 준비 중(DB 설정 필요)</b>'
-          + '톡방 자리를 아직 만들지 않았어요. 준비되면 가족과 바로 이야기할 수 있어요.'
-          + '<br />설정: Supabase SQL Editor에서 <code>supabase/messages_migration.sql</code> 실행';
-      } else {
-        notice.hidden = true;
-      }
-    }
-    if (inp) inp.disabled = !chatReady;
-    if (send) send.disabled = !chatReady;
-    if (pick) pick.disabled = !chatReady;
-    if (!chatReady) {
-      log.innerHTML = '<div class="chatempty"><div class="ce-big">톡방 문을 여는 중이에요</div>설정이 끝나면 이 자리에 가족 대화가 쌓여요.</div>';
-      chatSig = chatSignature();
-      return;
-    }
-    if (!chatMsgs.length) { log.innerHTML = chatEmptyHtml(); chatSig = chatSignature(); return; }
-    var out = '', lastDay = '';
-    chatMsgs.forEach(function (m) {
-      var day = chatDayLabel(m.created_at);
-      if (day && day !== lastDay) { out += '<div class="chatday">' + esc(day) + '</div>'; lastDay = day; }
-      out += chatBubble(m);
-    });
-    log.innerHTML = out || chatEmptyHtml();
-    chatSig = chatSignature();
-  }
-
-  function chatScrollBottom() {
-    var log = $('#chatLog');
-    if (log) log.scrollTop = log.scrollHeight;
-  }
-
-  async function loadChatMessages(opts) {
-    opts = opts || {};
+  /* ---- 읽기 (표가 있으면 서버, 없으면 이 기기) ---- */
+  async function loadNotices(opts) {
     if (!sb || !house) return;
     var hid = house.id;
-    var res;
+    var before = notices.updated_at;
+    var res = null;
     try {
-      res = await sb.from('house_messages')
-        .select('id, house_id, user_id, sender_name, sender_color, body, item_id, created_at')
+      res = await sb.from('house_notices')
+        .select('house_id, lines, updated_by_name, updated_at')
         .eq('house_id', hid)
-        .order('created_at', { ascending: true })
-        .limit(300);
+        .maybeSingle();
     } catch (e) {
-      if (!opts.quiet) showToast('톡방을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');
+      res = { error: e };
+    }
+    if (!house || house.id !== hid) return;
+
+    var emsg = res && res.error ? String(res.error.message || res.error || '') : '';
+    if (emsg && /house_notices|PGRST205|schema cache|does not exist/i.test(emsg)) {
+      /* 표가 아직 없어요 → 이 기기에 적어 둔 공지로 조용히 동작 */
+      noticesReady = false;
+      var lc = readLocalNotices();
+      notices = lc || { lines: [], updated_at: '', updated_by_name: '' };
+      renderNotice();
       return;
     }
-    if (res && res.error) {
-      var msg = (res.error.message || '') + ' ' + (res.error.code || '');
-      if (res.error.code === 'PGRST205' || /house_messages|schema cache|does not exist/i.test(msg)) {
-        chatReady = false;
-        chatMsgs = [];
-        if (chatOpen) renderChat();
-        updateChatBadge();
-        return;
-      }
-      if (!opts.quiet) showToast('톡방을 불러오지 못했어요. ' + (res.error.message || ''));
-      return;
+    if (emsg) return;   /* 네트워크 등 — 지금 보이는 공지를 그대로 둡니다 */
+
+    noticesReady = true;
+    var row = res && res.data;
+    if (row && Array.isArray(row.lines)) {
+      notices = { lines: row.lines, updated_at: row.updated_at || '', updated_by_name: row.updated_by_name || '' };
+      try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
+    } else {
+      var l2 = readLocalNotices();
+      notices = (l2 && (l2.lines || []).length) ? l2 : { lines: [], updated_at: '', updated_by_name: '' };
     }
-    if (house.id !== hid) return;   /* 그 사이 다른 집으로 옮겼으면 버립니다 */
-    var log = $('#chatLog');
-    /* 위로 올려 지난 대화를 보고 있으면 새 메시지가 와도 화면을 끌어내리지 않아요. */
-    var nearBottom = !log || (log.scrollHeight - log.scrollTop - log.clientHeight < 72);
-    chatReady = true;
-    chatMsgs = (res && res.data) || [];
-    var changed = chatSignature() !== chatSig;
-    if (chatOpen) { markChatRead(); if (changed) renderChat(); }
-    updateChatBadge();
-    if (chatOpen && opts.scroll !== false && nearBottom && changed) chatScrollBottom();
-  }
+    renderNotice();
 
-  /* ---- 톡방 열고 닫기 ---- */
-  function openChat() {
-    if (!house) return;
-    chatOpen = true;
-    var sub = $('#chatSub');
-    if (sub) sub.textContent = (house.name || '우리 집') + ' · 가족 ' + Math.max(1, members.length) + '명';
-    renderChatAttach();
-    openSheetEl($('#chatWrap'));
-    markChatRead();
-    renderChat();
-    chatScrollBottom();
-    loadChatMessages({ quiet: true });
-    setTimeout(chatScrollBottom, 80);
-  }
-  function closeChat() {
-    if (!chatOpen) return;
-    chatOpen = false;
-    hideChatPicker();
-    closeSheetEl($('#chatWrap'));
-    markChatRead();
-  }
-  function openChatItem(id) {
-    var it = findItem(id);
-    if (!it) { showToast('물건 정보를 찾지 못했어요.'); return; }
-    /* detailWrap 이 chatWrap보다 뒤에 있어 상세 시트가 톡방 위로 겹쳐 열립니다. */
-    openDetail(keyOf(it), it.id);
-  }
-
-  /* ---- 실시간 + 폴링 (톡방만 따로 채널을 씁니다 — 표가 없어도 지도 실시간은 그대로) ---- */
-  function startChat() {
-    stopChat();
-    if (!sb || !house) return;
-    loadChatMessages({ quiet: true });
-    try {
-      chatChannel = sb
-        .channel('findme-chat-' + house.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'house_messages', filter: 'house_id=eq.' + house.id }, function () {
-          loadChatMessages({ quiet: true, scroll: chatOpen });
-        })
-        .subscribe(function () { /* 실시간이 막혀도 폴링으로 받아요 */ });
-    } catch (e) { /* Realtime 미설정이어도 저장·조회는 정상 동작 */ }
-    chatPollTick = 0;
-    chatTimer = setInterval(function () {
-      if (!house || !sb || document.hidden) return;
-      chatPollTick++;
-      if (chatOpen) loadChatMessages({ quiet: true });
-      else if (chatPollTick % 4 === 0) loadChatMessages({ quiet: true });  /* 닫혀 있어도 20초마다 배지 확인 */
-    }, 5000);
-  }
-  function stopChat() {
-    if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
-    if (chatChannel && sb) { try { sb.removeChannel(chatChannel); } catch (e) {} }
-    chatChannel = null;
-  }
-
-  /* ---- 물건 카드 붙이기 ---- */
-  function renderChatAttach() {
-    var box = $('#chatAttach');
-    if (!box) return;
-    if (!chatAttach) { box.hidden = true; box.innerHTML = ''; return; }
-    box.hidden = false;
-    box.innerHTML = '<span class="atag">📦 <b>' + esc(chatAttach.name) + '</b>'
-      + '<button type="button" class="atagx" data-cht-unpick="1" aria-label="첨부 빼기">✕</button></span>';
-  }
-  function setChatAttach(it) { chatAttach = it || null; renderChatAttach(); }
-  function clearChatAttach() { chatAttach = null; renderChatAttach(); }
-
-  function hideChatPicker() {
-    chatPickerOpen = false;
-    var p = $('#chatPicker'), b = $('#chatPick');
-    if (p) p.hidden = true;
-    if (b) { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); }
-  }
-  function renderChatPicker() {
-    var p = $('#chatPicker');
-    if (!p) return;
-    if (!chatPickerOpen || !chatReady) { p.hidden = true; return; }
-    var list = items.slice().sort(function (a, b) {
-      return roomIndex(a.room_id) - roomIndex(b.room_id) || String(a.name).localeCompare(String(b.name), 'ko');
-    });
-    p.hidden = false;
-    if (!list.length) {
-      p.innerHTML = '<div class="cpkempty">아직 등록된 물건이 없어요.<br />물건을 등록하면 위치 카드로 보낼 수 있어요.</div>';
-      return;
+    if (!(opts && opts.quiet === false) && before && notices.updated_at && before !== notices.updated_at
+      && noticeUnseen() && !document.hidden) {
+      showToast('📢 엄마의 퀘스트가 새로 왔어요');
     }
-    p.innerHTML = '<div class="cpktit">물건 위치 카드 붙이기 <span>' + list.length + '개</span></div>'
-      + list.map(function (it) {
-        return '<button type="button" class="cpk" data-cht-pick="' + esc(it.id) + '">'
-          + '<span class="rbadge">' + esc(roomName(it.room_id)) + '</span>'
-          + '<span class="cpkn">' + esc(it.name) + '</span>'
-          + (it.detail ? '<span class="cpkd">' + esc(it.detail) + '</span>' : '')
-        + '</button>';
+  }
+
+  /* ---- 말풍선 그리기 ----
+     줄마다 맨 앞 ○ 를 누르면 완료 체크(✅)·줄 그음·한 사람 이름이 붙습니다. */
+  function renderNotice() {
+    var list = $('#noteList');
+    if (!list) return;
+    var lines = (notices.lines || []).slice(0, NOTICE_MAX);
+    if (!lines.length) {
+      list.innerHTML = '<span class="nempty">엄마가 아직 퀘스트를 안 남겼어요<br /><b>✏️</b> 로 첫 퀘스트를 써 보세요</span>';
+    } else {
+      list.innerHTML = lines.map(function (l, i) {
+        var it = l.item_id ? findItem(l.item_id) : null;
+        var nm = (it && it.name) || l.name || '';
+        var chip = nm
+          ? (it
+              ? '<button type="button" class="nitem" data-open="' + esc(keyOf(it)) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(nm) + ' 위치 보기">' + esc(nm) + '</button>'
+              : '<span class="nitem">' + esc(nm) + '</span>')
+          : '';
+        var tx = l.text ? '<span class="ntxt">' + esc(l.text) + '</span>' : '';
+        if (!chip && !tx) return '';
+        var done = !!l.done;
+        var by = done && l.done_by
+          ? '<span class="nby"><i class="ndot mc' + (typeof l.done_color === 'number' ? l.done_color : 0) + '" aria-hidden="true"></i>' + esc(l.done_by) + ' ✓</span>'
+          : '';
+        var nr = lines.length > 1 ? (i + 1) : '';   /* 한 줄뿐이면 번호는 생략 */
+        return '<span class="nline' + (done ? ' done' : '') + '">'
+          + '<button type="button" class="ndone' + (done ? ' on' : '') + '" data-ndone="' + i + '"'
+            + ' aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="' + (i + 1) + '번 퀘스트 ' + (done ? '완료 취소' : '완료 체크') + '">'
+            + (done ? '<span aria-hidden="true">✅</span>' : '') + '</button>'
+          + (nr ? '<span class="nno">' + nr + '.</span>' : '')
+          + '<span class="ntx">' + chip + tx + by + '</span></span>';
       }).join('');
+    }
+    var clr = $('#noteClear');
+    if (clr) clr.hidden = !(lines.length && lines.every(function (l) { return !!l.done; }));
+    paintNoticeBadge();
   }
 
-  /* ---- 메시지 속 물건 이름/자세한 위치 자동 매칭 ---- */
-  var CHAT_STOP = ['여보','자기','어디','어딨어','어디있어','어디있냐','어딨','있어','있어요','있냐','있니','찾아','찾아줘','좀','뭐','뭐야','누가','가져갔어','갖다놨어','알려줘','엄마','아빠','우리','집','혹시','지금','그거','이거','저거','하나','빨리','다시'];
-  function chatTokens(text) {
-    var raw = String(text || '').toLowerCase().replace(/[^0-9a-z가-힣\s]/g, ' ').split(/\s+/);
-    var out = [];
-    raw.forEach(function (w) {
-      w = w.trim();
-      if (!w) return;
-      var core = w.replace(/(으로|에서|에게|한테|이랑|이|가|은|는|을|를|의|도|만|과|와|랑|로|에|야|아|요)$/, '');
-      [w, core].forEach(function (t) {
-        if (t.length >= 2 && CHAT_STOP.indexOf(t) < 0 && out.indexOf(t) < 0) out.push(t);
-      });
-    });
-    return out;
-  }
-  function matchItemForText(text) {
-    var msg = norm(text);
-    if (!msg) return null;
-    var toks = chatTokens(text);
-    var best = null, bestScore = 0;
-    items.forEach(function (it) {
-      if (!it || !it.name) return;
-      var nm = norm(it.name);
-      var score = 0;
-      if (nm.length >= 2 && msg.indexOf(nm) >= 0) score = 100 + Math.min(nm.length, 20);
-      if (score < 100) {
-        var dt = norm(it.detail || '');
-        toks.forEach(function (t) {
-          if (t.length < 2) return;
-          if (nm.indexOf(t) >= 0 || t.indexOf(nm) >= 0) score = Math.max(score, 70 + Math.min(t.length, 10));
-          else if (dt && dt.indexOf(t) >= 0) score = Math.max(score, 40 + Math.min(t.length, 10));
-        });
-      }
-      if (score > bestScore) { bestScore = score; best = it; }
-    });
-    return bestScore >= 40 ? best : null;
-  }
-
-  /* ---- 보내기 ---- */
-  function chatUpsert(row) {
-    chatMsgs = chatMsgs.filter(function (m) { return m.id !== row.id; });
-    chatMsgs.push(row);
-    chatMsgs.sort(function (a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
-  }
-  async function sendChat() {
-    if (!chatReady) { showToast('가족 톡방 준비 중이에요. DB 설정이 끝나면 보낼 수 있어요.'); return; }
-    if (!sb || !house || !user || chatSending) return;
-    var inp = $('#chatInput');
-    var text = String(inp ? inp.value : '').replace(/\s+/g, ' ').trim();
-    if (text.length > 300) text = text.slice(0, 300);
-    var att = chatAttach;
-    if (!text && !att) { if (inp) inp.focus(); return; }
-    var auto = att ? null : matchItemForText(text);   /* "~ 어디 있어?" → 위치 카드 자동 */
-    var linked = att || auto;
-    var row = {
-      house_id: house.id,
-      user_id: user.id,
-      sender_name: (me && cleanName(me.display_name)) || suggestName() || '가족',
-      sender_color: String((me && typeof me.color_index === 'number') ? me.color_index : nextColorIndex()),
-      body: text,
-      item_id: linked ? linked.id : null,
-      created_at: new Date().toISOString()
+  /* ---- ○ 완료 체크 (누구든 체크할 수 있고, 가족 모두 같은 상태를 봅니다) ---- */
+  function toggleNoticeDone(i) {
+    var lines = (notices.lines || []).slice();
+    if (!lines[i]) return;
+    var done = !lines[i].done;
+    var mine = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    var line = {
+      item_id: lines[i].item_id || null,
+      name: lines[i].name || null,
+      text: lines[i].text || '',
+      done: done,
+      done_by: done ? mine : null,
+      done_color: done ? (me && typeof me.color_index === 'number' ? me.color_index : nextColorIndex()) : null
     };
-    var tmp = {};
-    Object.keys(row).forEach(function (k) { tmp[k] = row[k]; });
-    tmp.id = 'tmp-' + uid();
-    chatUpsert(tmp);
-    renderChat();
-    chatScrollBottom();
-    if (inp) inp.value = '';
-    clearChatAttach();
-    chatSending = true;
+    lines[i] = line;
+    saveNotices(lines);              /* 화면 먼저, 서버에도 저장 */
+    if (done && lines.every(function (l) { return !!l.done; })) showToast('🎉 오늘 퀘스트 클리어!');
+  }
+
+
+  /* ---- 가족 공지 받기 (Realtime + 20초 조회) ---- */
+  function startNoticeWatch() {
+    stopNoticeWatch();
+    renderNotice();
+    loadNotices({ quiet: true });
+    if (sb && house) {
+      try {
+        noticeChannel = sb.channel('findme-notices-' + house.id)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'house_notices', filter: 'house_id=eq.' + house.id },
+            function () { loadNotices({ quiet: true }); })
+          .subscribe(function () {});
+      } catch (e) { noticeChannel = null; }
+    }
+    noticeTimer = setInterval(function () {
+      if (document.hidden) return;
+      loadNotices({ quiet: true });
+    }, 20000);
+  }
+  function stopNoticeWatch() {
+    if (noticeTimer) { clearInterval(noticeTimer); noticeTimer = null; }
+    if (noticeChannel && sb) { try { sb.removeChannel(noticeChannel); } catch (e) {} }
+    noticeChannel = null;
+  }
+
+  /* ---- 고치기 시트 ---- */
+  function openNoticeEditor() {
+    if (!house) return;
+    noticeRows = (notices.lines || []).slice(0, NOTICE_ROWS_MAX).map(function (l) {
+      return { item_id: l.item_id || '', name: l.name || '', text: l.text || '',
+               done: !!l.done, done_by: l.done_by || '', done_color: typeof l.done_color === 'number' ? l.done_color : null };
+    });
+    if (!noticeRows.length) noticeRows.push({ item_id: '', name: '', text: '', done: false, done_by: '', done_color: null });
+    noticePickRow = -1;
+    noticeOpen = true;
+    var foot = $('#noticeFoot');
+    if (foot) { foot.hidden = noticesReady; foot.textContent = '지금은 이 기기에만 저장돼요'; }
+    buildNoticeRows();
+    openSheetEl($('#noticeWrap'));
+    markNoticeSeen();
+  }
+
+  function closeNoticeEditor() {
+    if (!noticeOpen) return;
+    noticeOpen = false;
+    noticePickRow = -1;
+    var p = $('#noticePicker'); if (p) p.hidden = true;
+    closeSheetEl($('#noticeWrap'));
+  }
+
+  function buildNoticeRows() {
+    var box = $('#noticeRows');
+    if (!box) return;
+    box.innerHTML = noticeRows.map(function (r, i) {
+      var it = r.item_id ? findItem(r.item_id) : null;
+      var nm = (it && it.name) || r.name || '';
+      var pick = nm
+        ? '<button type="button" class="npick on" data-npick="' + i + '" title="고른 물건 바꾸기"><b>' + esc(nm) + '</b><i class="nx" aria-hidden="true">✕</i></button>'
+        : '<button type="button" class="npick" data-npick="' + i + '"><span aria-hidden="true">📦</span> 물건 고르기</button>';
+      return '<div class="nrow" data-row="' + i + '">'
+        + '<span class="nnum">' + (i + 1) + '</span>'
+        + '<div class="nrowbody">' + pick
+          + '<input class="ntext" type="text" data-ntext="' + i + '" maxlength="40" value="' + esc(r.text || '') + '"'
+          + ' placeholder="가족에게 한마디 (예: 꺼내서 먹어)" aria-label="' + (i + 1) + '번 퀘스트 내용" />'
+        + '</div>'
+        + '<button type="button" class="ndel" data-ndel="' + i + '" aria-label="' + (i + 1) + '번 줄 지우기">✕</button>'
+        + '</div>';
+    }).join('');
+    var add = $('#noticeAddRow');
+    if (add) add.disabled = noticeRows.length >= NOTICE_ROWS_MAX;
+    renderNoticePicker();
+  }
+
+  function onNoticeRowsClick(e) {
+    var del = e.target.closest('[data-ndel]');
+    if (del) {
+      var di = parseInt(del.getAttribute('data-ndel'), 10);
+      noticeRows.splice(di, 1);
+      if (!noticeRows.length) noticeRows.push({ item_id: '', name: '', text: '' });
+      noticePickRow = -1;
+      buildNoticeRows();
+      return;
+    }
+    var pick = e.target.closest('[data-npick]');
+    if (!pick) return;
+    var i = parseInt(pick.getAttribute('data-npick'), 10);
+    if (!noticeRows[i]) return;
+    if (e.target.closest('.nx')) {           /* 고른 물건 빼기 */
+      noticeRows[i].item_id = '';
+      noticeRows[i].name = '';
+      noticePickRow = -1;
+      buildNoticeRows();
+      return;
+    }
+    noticePickRow = (noticePickRow === i) ? -1 : i;
+    renderNoticePicker();
+  }
+
+  function onNoticeRowsInput(e) {
+    var t = e.target.closest('[data-ntext]');
+    if (!t) return;
+    var i = parseInt(t.getAttribute('data-ntext'), 10);
+    if (noticeRows[i]) noticeRows[i].text = t.value;
+  }
+
+  function addNoticeRow() {
+    if (noticeRows.length >= NOTICE_ROWS_MAX) return;
+    noticeRows.push({ item_id: '', name: '', text: '' });
+    noticePickRow = -1;
+    buildNoticeRows();
+    var last = document.querySelector('#noticeRows [data-ntext="' + (noticeRows.length - 1) + '"]');
+    if (last) last.focus();
+  }
+
+  function hideNoticePicker() {
+    noticePickRow = -1;
+    renderNoticePicker();
+  }
+
+  function renderNoticePicker() {
+    var p = $('#noticePicker');
+    if (!p) return;
+    if (noticePickRow < 0) { p.hidden = true; p.innerHTML = ''; return; }
+    p.hidden = false;
+    var head = '<div class="npkhead"><span>' + (noticePickRow + 1) + '번 줄에 붙일 물건</span>'
+      + '<button type="button" data-npick-close="1">닫기</button></div>';
+    if (!items.length) {
+      p.innerHTML = head + '<div class="npkempty">아직 등록한 물건이 없어요.<br />물건을 먼저 등록하면 여기에 보여요.</div>';
+      return;
+    }
+    p.innerHTML = head + items.slice().sort(byCreated).map(function (it) {
+      return '<button type="button" class="npk" data-npk="' + esc(it.id) + '">'
+        + '<span class="rbadge">' + esc(roomName(it.room_id)) + '</span>'
+        + '<b>' + esc(it.name) + '</b>'
+        + (it.detail ? '<span class="npkd">' + esc(it.detail) + '</span>' : '')
+        + '</button>';
+    }).join('');
+  }
+
+  function onNoticePickerClick(e) {
+    if (e.target.closest('[data-npick-close]')) { noticePickRow = -1; renderNoticePicker(); return; }
+    var b = e.target.closest('[data-npk]');
+    if (!b) return;
+    var it = findItem(b.getAttribute('data-npk'));
+    if (!it || noticePickRow < 0) return;
+    noticeRows[noticePickRow].item_id = it.id;
+    noticeRows[noticePickRow].name = it.name;
+    noticePickRow = -1;
+    buildNoticeRows();
+  }
+
+  async function saveNoticeFromSheet() {
+    if (!sb || !house) return;
+    var lines = noticeRows.map(function (r) {
+      return { item_id: r.item_id || null, name: r.name || null, text: String(r.text || '').replace(/\s+/g, ' ').trim(),
+               done: !!r.done, done_by: r.done ? (r.done_by || null) : null,
+               done_color: r.done ? (typeof r.done_color === 'number' ? r.done_color : null) : null };
+    }).filter(function (l) { return !!l.item_id || !!l.text; }).slice(0, NOTICE_MAX);
+    var btn = $('#noticeSave');
+    if (btn) btn.disabled = true;
     try {
-      var res = await sb.from('house_messages').insert({
-        house_id: row.house_id, user_id: row.user_id, sender_name: row.sender_name,
-        sender_color: row.sender_color, body: row.body, item_id: row.item_id
-      }).select('id, house_id, user_id, sender_name, sender_color, body, item_id, created_at').single();
-      if (res && res.error) throw res.error;
-      chatMsgs = chatMsgs.filter(function (m) { return m.id !== tmp.id; });
-      chatUpsert(res && res.data ? res.data : row);
-      markChatRead();
-      renderChat();
-      chatScrollBottom();
-      if (auto) showToast('🔍 ‘' + auto.name + '’ 위치를 찾아 함께 보냈어요');
-    } catch (e) {
-      chatMsgs = chatMsgs.filter(function (m) { return m.id !== tmp.id; });
-      renderChat();
-      var msg = (e && (e.message || e.details || e.hint)) || '';
-      if (/house_messages|schema cache|does not exist|PGRST205/i.test(msg)) {
-        chatReady = false;
-        renderChat();
-        showToast('가족 톡방 준비 중(DB 설정 필요)');
-      } else if (/row-level security|permission denied|42501/i.test(msg)) {
-        showToast('이 집에 메시지를 보낼 권한이 없어요.');
-      } else {
-        showToast('메시지를 보내지 못했어요. 인터넷 연결을 확인해 주세요.');
-      }
-      if (inp && !inp.value) inp.value = text;   /* 실패하면 적던 말을 돌려놓아요 */
-      if (att) setChatAttach(att);
+      var ok = await saveNotices(lines);
+      closeNoticeEditor();
+      if (ok) showToast(lines.length ? '퀘스트를 가족에게 알렸어요' : '퀘스트를 지웠어요');
+      else showToast('퀘스트를 이 기기에만 저장했어요');
     } finally {
-      chatSending = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function saveNotices(lines) {
+    var at = new Date().toISOString();
+    var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    notices = { lines: lines, updated_at: at, updated_by_name: byName };
+    try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
+    renderNotice();
+    if (!sb || !house) return false;
+    try {
+      var res = await sb.from('house_notices').upsert({
+        house_id: house.id,
+        lines: lines,
+        updated_by: user ? user.id : null,
+        updated_by_name: byName,
+        updated_at: at
+      }, { onConflict: 'house_id' }).select('house_id, lines, updated_at').single();
+      if (res && res.error) throw res.error;
+      noticesReady = true;
+      if (res && res.data && res.data.updated_at) notices.updated_at = res.data.updated_at;
+      var foot = $('#noticeFoot'); if (foot) foot.hidden = true;
+      markNoticeSeen();          /* 내가 쓴 공지는 새 공지가 아니에요 */
+      renderNotice();
+      return true;
+    } catch (e) {
+      var msg = String((e && (e.message || e.details)) || e || '');
+      if (/house_notices|PGRST205|schema cache|does not exist/i.test(msg)) {
+        noticesReady = false;
+        var f = $('#noticeFoot'); if (f) f.hidden = false;
+      }
+      return false;
     }
   }
 

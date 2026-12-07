@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-01" />
+<link rel="stylesheet" href="styles.css?v=20261207-02" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -178,10 +178,6 @@
       <h1>찾아줘</h1>
       <p>잃어버리면 여기</p>
     </div>
-    <button type="button" class="chatbtn" id="chatBtn" aria-label="가족 톡방 열기" title="가족 톡방">
-      <svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.3c-4.5 0-8.1 2.8-8.1 6.3 0 2.1 1.4 4 3.5 5.1l-.9 3.2c-.1.4.3.7.7.5l3.5-2.3c.4.1.9.1 1.3.1 4.5 0 8.1-2.8 8.1-6.3S16.5 4.3 12 4.3z"/><circle cx="8.7" cy="10.8" r=".95" fill="currentColor" stroke="none"/><circle cx="12" cy="10.8" r=".95" fill="currentColor" stroke="none"/><circle cx="15.3" cy="10.8" r=".95" fill="currentColor" stroke="none"/></svg>
-      <span class="cb-badge" id="chatBadge" hidden>0</span>
-    </button>
     <button class="housepill" id="housePill" aria-label="우리 집 가족 열기">
       <span class="hp-emoji" aria-hidden="true">🏠</span>
       <span class="hp-avs" id="hpAvs"></span>
@@ -225,7 +221,17 @@
         <div class="wallbox">
           <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
         </div>
-        <svg class="house hyard" id="houseYard" viewBox="0 0 340 58" aria-hidden="true"></svg>
+        <div class="yardwrap">
+          <svg class="house hyard" id="houseYard" viewBox="0 0 340 220" aria-hidden="true"></svg>
+          <div class="yardnote" id="yardNote">
+            <div class="momwrap" aria-hidden="true"><svg class="momart" id="momArt" viewBox="0 0 120 168"></svg></div>
+            <div class="nbub" id="noteBub" role="group" aria-label="엄마의 퀘스트">
+              <div class="nhead"><span class="nttl">엄마의 퀘스트</span><span class="nnew" id="noteNew" hidden>NEW</span><span class="nclear" id="noteClear" hidden>🎉 오늘 퀘스트 클리어!</span></div>
+              <div class="nlist" id="noteList" aria-live="polite"></div>
+              <button type="button" class="nedit" id="noteEdit" aria-label="공지사항 고치기" title="공지사항 고치기">✏️</button>
+            </div>
+          </div>
+        </div>
       </div>
       <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 칩을 <b>꾹 눌러</b> 다른 방으로 옮길 수 있어요</p>
     </section>
@@ -320,35 +326,27 @@
 </div>
 
 <!-- =====================================================================
-     가족 톡방
-     (detailWrap 보다 앞에 두어, 물건 카드를 눌러 상세 시트를 열면
-      상세 시트가 톡방 위로 겹쳐 올라오고 닫으면 톡방으로 돌아옵니다)
+     엄마의 퀘스트 고치기
+     · 한 줄 = 공지 하나. 그 줄에 우리 집 물건을 골라 붙이면
+       말풍선에서 그 물건 이름을 눌러 바로 위치를 열 수 있어요.
      ===================================================================== -->
-<div class="sheetwrap" id="chatWrap" hidden>
-  <div class="backdrop" data-close-chat></div>
-  <div class="sheet chatsheet" role="dialog" aria-modal="true" aria-labelledby="chatTitle">
+<div class="sheetwrap" id="noticeWrap" hidden>
+  <div class="backdrop" data-close-notice></div>
+  <form class="sheet nsheet" id="noticeForm" autocomplete="off">
     <div class="grab"></div>
-    <div class="sheethead chathead">
-      <div class="chatttl">
-        <h2 id="chatTitle">💬 가족 톡방</h2>
-        <p id="chatSub">우리 집</p>
-      </div>
-      <button type="button" class="xbtn" data-close-chat aria-label="닫기">✕</button>
+    <div class="sheethead">
+      <h2>엄마의 퀘스트</h2>
+      <button type="button" class="xbtn" data-close-notice aria-label="닫기">✕</button>
     </div>
-
-    <div class="chatnotice" id="chatNotice" hidden></div>
-
-    <div class="chatlog" id="chatLog" role="log" aria-live="polite"></div>
-
-    <div class="chatattach" id="chatAttach" hidden></div>
-    <div class="chatpicker" id="chatPicker" hidden></div>
-
-    <form class="chatbar" id="chatForm" autocomplete="off">
-      <button type="button" class="chatpick" id="chatPick" aria-label="물건 카드 첨부" aria-expanded="false" title="물건 카드 첨부">📦</button>
-      <input class="chatin" id="chatInput" maxlength="300" placeholder="여보, 차키 어디 있어?" aria-label="톡방에 보낼 메시지" enterkeyhint="send" />
-      <button type="submit" class="chatsend" id="chatSend" aria-label="보내기">전송</button>
-    </form>
-  </div>
+    <p class="nhint">우리 집 가족 모두에게 보여요. 물건을 고르면 그 이름을 누르는 순간 위치가 열려요.</p>
+    <div class="nrows" id="noticeRows"></div>
+    <div class="nrowadd"><button type="button" class="naddrow" id="noticeAddRow"><span aria-hidden="true">＋</span> 한 줄 더 쓰기</button></div>
+    <div class="npicker" id="noticePicker" hidden></div>
+    <p class="nfoot" id="noticeFoot" hidden></p>
+    <div class="sheetfoot">
+      <button type="submit" class="btn primary" id="noticeSave">퀘스트 저장</button>
+    </div>
+  </form>
 </div>
 
 <!-- =====================================================================
@@ -491,6 +489,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-01"></script>
+<script src="app.js?v=20261207-02"></script>
 </body>
 </html>
