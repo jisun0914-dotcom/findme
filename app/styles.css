@@ -171,7 +171,8 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
 .house .spar-body{fill:var(--spar);stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
 .house .spar-belly{fill:var(--spar-belly)}
 .house .spar-cap{fill:var(--spar-cap)}
-.house .spar-wing{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}
+.house .spar-wing{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;transform-box:fill-box;transform-origin:26% 96%;animation:sparFlap 1.9s ease-in-out infinite}
+.house .spar-wing.far{fill:var(--spar-cap);transform-origin:78% 96%;animation-delay:-.5s}
 .house .spar-feather{fill:none;stroke:var(--ink);stroke-width:1;opacity:.3;stroke-linecap:round}
 .house .spar-tail{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
 .house .spar-tail2{fill:var(--spar-cap);stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round}
@@ -179,9 +180,9 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
 .house .spar-cheek{fill:var(--spar-cheek);opacity:.7}
 .house .spar-ink{fill:var(--ink)}
 .house .spar-glint{fill:#FFFCF6}
-.house .spar-foot{fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
-.house .spar-bob{transform-box:fill-box;transform-origin:50% 100%;animation:sparBob 4.4s ease-in-out infinite}
-@keyframes sparBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.3px)}}
+.house .spar-bob{transform-box:fill-box;transform-origin:50% 50%;animation:sparBob 3.2s ease-in-out infinite}
+@keyframes sparBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6px)}}
+@keyframes sparFlap{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(7deg)}}
 @keyframes tailwag{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(11deg)}}
 .house .pup-heart{opacity:0;transform-box:fill-box;transform-origin:center;animation:pupLove 4.6s ease-in-out infinite}
 @keyframes pupLove{0%,66%,100%{opacity:0;transform:translateY(3px) scale(.55)}78%{opacity:.95;transform:translateY(-2px) scale(1)}93%{opacity:0;transform:translateY(-8px) scale(1.05)}}
@@ -765,24 +766,24 @@ section.panel{margin-top:18px;min-width:0}
 .tuft{fill:none;stroke:var(--bush);stroke-width:2.2;stroke-linecap:round;opacity:.7}
 
 /* ---------- 말풍선 (엄마의 공지사항 · 편지지 줄무늬) ---------- */
-.nbub{position:absolute;left:34.5%;right:2.4%;top:6%;bottom:auto;min-height:48%;max-height:92%;pointer-events:auto;display:flex;flex-direction:column;padding:8px 10px 7px;border-radius:16px;background-color:var(--card);background-image:repeating-linear-gradient(to bottom,transparent 0 20px,var(--paper-line) 20px 21px);background-position:0 30px;border:2px solid var(--ink);box-shadow:0 3px 0 rgba(36,30,27,.12);text-align:left}
+.nbub{position:absolute;left:34.5%;right:2.4%;top:6%;bottom:auto;min-height:48%;max-height:92%;pointer-events:auto;display:flex;flex-direction:column;padding:8px 10px 7px;border-radius:16px;background-color:var(--card);background-image:repeating-linear-gradient(to bottom,transparent 0 22px,var(--paper-line) 22px 23px);background-position:0 0;border:2px solid var(--ink);box-shadow:0 3px 0 rgba(36,30,27,.12);text-align:left}
 .nbub[hidden]{display:none}
 .nhead{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;flex:0 0 auto;padding-right:24px}
 .nttl{font-family:var(--font-d);font-size:13.5px;line-height:1.25;color:var(--ink);letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nclear{flex:0 0 auto;padding:1px 6px;border-radius:999px;background:var(--sage-soft);border:1px solid var(--sage);color:var(--sage-deep);font-size:9.5px;font-weight:800;line-height:1.5;letter-spacing:-.1px;white-space:nowrap}
-.nline{display:flex;align-items:flex-start;gap:4px;font-size:12.5px;line-height:1.45;color:var(--ink);letter-spacing:-.3px;word-break:keep-all}
-.ndone{flex:0 0 auto;width:16.5px;height:16.5px;margin-top:1.5px;border-radius:50%;border:1.6px solid var(--line-strong);background:var(--card);display:grid;place-items:center;font-size:11px;line-height:1;transition:transform .12s,border-color .15s,background .15s}
-.ndone.on{width:17.5px;height:17.5px;margin-top:1px;border-color:transparent;background:transparent;font-size:12px}
+.nline{display:flex;align-items:center;gap:4px;min-height:23px;font-size:12.5px;line-height:1.45;color:var(--ink);letter-spacing:-.3px;white-space:nowrap}
+.ndone{flex:0 0 auto;width:16.5px;height:16.5px;border-radius:50%;border:1.6px solid var(--line-strong);background:var(--card);display:grid;place-items:center;font-size:11px;line-height:1;transition:transform .12s,border-color .15s,background .15s}
+.ndone.on{width:17.5px;height:17.5px;border-color:transparent;background:transparent;font-size:12px}
 .ndone:active{transform:scale(.88)}
 .nline.done .ntxt{text-decoration:line-through;text-decoration-thickness:1px;color:var(--ink-mute)}
 .nline.done .nitem{opacity:.7}
 .nby{display:inline-flex;align-items:center;gap:2px;margin-left:3px;font-size:10.5px;font-weight:800;color:var(--sage-deep);white-space:nowrap;vertical-align:baseline}
 .ndot{width:5px;height:5px;border-radius:50%;background:var(--mdot,var(--sage));flex:0 0 auto}
-.nlist{flex:1;min-height:0;margin-top:4px;display:flex;flex-direction:column;justify-content:flex-start;gap:5px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
+.nlist{flex:1;min-height:0;margin-top:4px;display:flex;flex-direction:column;justify-content:flex-start;gap:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
 .nlist::-webkit-scrollbar{display:none}
 
 .nno{flex:0 0 auto;font-size:11.5px;font-weight:800;line-height:1.5;color:var(--accent-deep)}
-.ntx{flex:1;min-width:0}
+.ntx{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .nitem{display:inline-flex;align-items:center;max-width:100%;margin:0 3px 1px 0;padding:0 7px;border-radius:999px;background:var(--butter);border:1.5px solid var(--butter-deep);font-size:12px;font-weight:800;line-height:1.55;color:var(--ink);vertical-align:baseline;box-shadow:0 1px 0 rgba(36,30,27,.05);transition:transform .12s}
 .nitem:active{transform:scale(.94)}
 .nempty{margin:auto 0;font-size:11.5px;line-height:1.55;color:var(--ink-sub);text-align:center;word-break:keep-all}

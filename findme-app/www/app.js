@@ -973,39 +973,31 @@
       +'<g transform="translate(4,-33)"><g class="pup-heart"><path d="M0 .4C-.9 -1.7 -3.7 -1.9 -3.7 .3c0 1.9 2.5 3.3 3.7 4.4C1.2 3.6 3.7 2.2 3.7 .3 3.7 -1.9 .9 -1.7 0 .4Z" fill="var(--accent)"/></g></g>'
       +'</g>';
   }
-  /* 왼쪽 지붕 경사 위에 앉은 참새 — 발끝이 지붕 처마선에 닿습니다.
-     지붕을 세로로 눌러 담은 값(ROOF_K)까지 같이 계산해 어떤 폭에서도 지붕에 딱 붙어요. */
-  function roofEdgeY(x){
-    return (112 - (x - 8) * 88 / 144) * ROOF_K + ROOF_DY;
-  }
+  /* 왼쪽 하늘을 포르르 날아가는 참새 — 날개를 펼치고 살짝 날갯짓합니다.
+     (x,y)는 몸통 가운데, 오른쪽(집 쪽)을 보고 날아가요. */
   function sparrowArt(x,y,s){
     s = s || 1;
     return '<g class="sparrow" transform="translate('+x+','+y+') scale('+s+')">'
       +'<g class="spar-bob">'
-        /* 꼬리 — 살짝 올린 짧은 꼬리 (두 깃) */
-        +'<path class="spar-tail" d="M-6.6 -13.6C-10.8 -14.4 -15 -16 -18.4 -18.4C-14.2 -18.4 -10.4 -17 -7 -14.8Z"/>'
-        +'<path class="spar-tail2" d="M-6.2 -11.4C-10 -11.4 -13.6 -12.2 -16.6 -13.8C-13.2 -14 -10.4 -13.4 -7.4 -12.4Z"/>'
-        /* 발 — 지붕을 딛고 있어요 */
-        +'<path class="spar-foot" d="M-2.6 0v-3M-2.6 0h-2.6M-2.6 0l1.8 1M2.2 0v-3M2.2 0h2.6M2.2 0l-1.8 1"/>'
+        /* 먼 쪽 날개 — 몸 뒤에서 살짝 */
+        +'<path class="spar-wing far" d="M-2.6 -3.6C-5 -8 -8.2 -11.6 -11.4 -13.8C-13 -15 -14.2 -13.4 -12.8 -11.8C-9.8 -8 -6.6 -4.8 -3.4 -2.2Z"/>'
+        /* 꼬리 — 뒤로 길게 */
+        +'<path class="spar-tail" d="M-7 -2.4C-11 -4 -14.4 -6.2 -17.2 -8.8C-14 -7.6 -10.8 -6.4 -8 -5C-7.4 -4.2 -7 -3.4 -7 -2.4Z"/>'
+        +'<path class="spar-tail2" d="M-7 -0.8C-10.6 -1.8 -13.8 -3.2 -16.4 -5C-13.4 -4.2 -10.4 -3.4 -7.8 -2.8Z"/>'
         /* 몸통 */
-        +'<ellipse class="spar-body" cx="0" cy="-10.6" rx="9.6" ry="8.6"/>'
+        +'<ellipse class="spar-body" cx="0" cy="0" rx="9.6" ry="7.2" transform="rotate(-14)"/>'
         /* 배 — 크림색 */
-        +'<path class="spar-belly" d="M-4 -5.2C-3 -12.6 2.6 -15.8 7.2 -13.6C8.8 -9.4 7.8 -4 3.6 -2.4C1 -1.4 -2.2 -2.8 -4 -5.2Z"/>'
-        /* 날개 — 몸통에 붙은 둥근 날개깃 */
-        +'<ellipse class="spar-wing" cx="-2" cy="-12.2" rx="5.6" ry="3.4" transform="rotate(-10 -2 -12.2)"/>'
-        +'<path class="spar-feather" d="M-5.4 -12.6C-3.6 -11.8 -1.2 -11.6 1.2 -11.8"/>'
-        +'<path class="spar-feather" d="M-4.2 -14C-2.4 -13.2 0 -13 2.2 -13.2"/>'
-        /* 머리 */
-        +'<circle class="spar-body" cx="4.2" cy="-19" r="7.2"/>'
-        /* 갈색 머리 — 참새의 갈색 이마 */
-        +'<ellipse class="spar-cap" cx="4.6" cy="-22.4" rx="6.1" ry="3.4"/>'
-        /* 볼 */
-        +'<circle class="spar-cheek" cx="1.9" cy="-16.2" r="2.2"/>'
-        /* 부리 */
-        +'<path class="spar-beak" d="M10.4 -20.7L15.6 -19.3L10.4 -17.6Z"/>'
-        /* 눈 */
-        +'<circle class="spar-ink" cx="6.4" cy="-20.8" r="1.9"/>'
-        +'<circle class="spar-glint" cx="5.8" cy="-21.6" r=".6"/>'
+        +'<path class="spar-belly" d="M-6 1C-5 -2.6 -1 -4.6 3.4 -4C5.6 -0.6 4.6 3 1.6 4.6C-1 5.8 -4.4 4.6 -6 1Z"/>'
+        /* 가까운 날개 — 위로 활짝 */
+        +'<path class="spar-wing" d="M-1 -5C0 -10 1.6 -15 4 -18.6C5.4 -20.8 8 -20.6 8.6 -18.4C9.4 -14 7 -8.4 3 -4.4C2 -3.4 0 -4 -1 -5Z"/>'
+        +'<path class="spar-feather" d="M2.6 -8C4.4 -10.6 5.8 -13.4 6.6 -16"/>'
+        /* 머리 · 갈색 이마 · 볼 · 부리 · 눈 */
+        +'<circle class="spar-body" cx="8.4" cy="-5.4" r="6.4"/>'
+        +'<ellipse class="spar-cap" cx="8.8" cy="-8.8" rx="5.4" ry="3"/>'
+        +'<circle class="spar-cheek" cx="6.2" cy="-2.8" r="2.1"/>'
+        +'<path class="spar-beak" d="M14.3 -6.5L19.4 -5.1L14.3 -3.4Z"/>'
+        +'<circle class="spar-ink" cx="10.4" cy="-7" r="1.9"/>'
+        +'<circle class="spar-glint" cx="9.8" cy="-7.8" r=".6"/>'
       +'</g></g>';
   }
 
@@ -1046,9 +1038,8 @@
     out.push('</g>');
     /* 처마 그늘 */
     out.push('<rect class="eaveshadow" x="26" y="'+(EAVE_Y+6.5)+'" width="288" height="8" rx="3"/>');
-    /* 왼쪽 지붕 경사 위에 앉은 참새 — 지붕 선에 발을 딛고 앉아 있어요 */
-    var SPX = 96;
-    out.push(sparrowArt(SPX, roofEdgeY(SPX) - 1.6, 1.15));
+    /* 왼쪽 하늘을 날아가는 참새 — 구름과 지붕 사이 빈 하늘에 */
+    out.push(sparrowArt(88, 27, 1.05));
     return out.join('');
   }
 
@@ -3940,6 +3931,8 @@
       e.preventDefault();
       toggleNoticeDone(parseInt(d.getAttribute('data-ndone'), 10));
     });
+    /* 화면 폭이 바뀌어 칩이 한 줄 더 접히면 편지지 줄도 다시 맞춥니다 */
+    window.addEventListener('resize', function () { try { alignPaperLines(); } catch (e) {} });
     $('#noticeRows').addEventListener('click', onNoticeRowsClick);
     var sroles = $('#sheetRoles');
     if (sroles) sroles.addEventListener('click', function (e) {
@@ -4602,8 +4595,19 @@
     }
     var clr = $('#noteClear');
     if (clr) clr.hidden = !(mine.length && mine.every(function (l) { return !!l.done; }));
+    alignPaperLines();
     paintNoticeBadge();
     paintRoleChips();
+  }
+
+  /* 편지지 줄 — 카드의 줄무늬가 쪽지 한 줄 높이(23px)에 딱 맞도록 시작 위치를 맞춥니다 */
+  function alignPaperLines() {
+    var bub = $('#noteBub'), list = $('#noteList');
+    if (!bub || !list || bub.hidden) return;
+    var brd = parseFloat(getComputedStyle(bub).borderTopWidth) || 0;
+    var off = list.getBoundingClientRect().top - bub.getBoundingClientRect().top - brd;
+    if (!(off > 0)) off = 0;
+    bub.style.backgroundPositionY = (off % 23) + 'px';
   }
 
   /* ---- ○ 완료 체크 (누구든 체크할 수 있고, 가족 모두 같은 상태를 봅니다) ---- */
