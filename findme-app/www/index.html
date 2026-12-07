@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-04" />
+<link rel="stylesheet" href="styles.css?v=20261207-05" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -119,12 +119,21 @@
     <p class="auth-lead" style="margin-bottom:18px">집이 하나면 가족 모두가 <b>같은 지도</b>를 봐요.<br />만들거나, 가족에게 받은 코드로 들어오면 돼요.</p>
 
     <div class="obcard">
+      <h3>나를 뭐라고 부를까요?</h3>
+      <p class="obs">퀘스트 칩에 이 이름과 얼굴이 보여요. 집에서 부르는 호칭으로 적어 주세요.</p>
+      <div class="field">
+        <label for="obMyName">집에서 부르는 호칭 <span class="opt">(가족에게 보일 이름)</span></label>
+        <input class="inp" id="obMyName" maxlength="12" placeholder="예) 엄마, 아빠, 유안" autocomplete="name" />
+      </div>
+      <div class="field">
+        <label>내 캐릭터 <span class="opt">(이름에 맞춰 자동, 눌러서 바꿔요)</span></label>
+        <div class="rfaces obfaces" id="obChar" role="group" aria-label="내 캐릭터 고르기"></div>
+      </div>
+    </div>
+
+    <div class="obcard">
       <h3>우리 집 만들기</h3>
       <p class="obs">방 이름은 나중에 바꿀 수 있어요. 기본 방 8개를 만들어 드려요.</p>
-      <div class="field">
-        <label for="obMyName">내 이름 <span class="opt">(가족에게 보일 이름)</span></label>
-        <input class="inp" id="obMyName" maxlength="12" placeholder="예) 엄마, 지선" autocomplete="name" />
-      </div>
       <div class="field">
         <label for="obHouseName">우리 집 이름</label>
         <input class="inp" id="obHouseName" maxlength="20" placeholder="우리 집" />
@@ -137,7 +146,7 @@
 
     <div class="obcard">
       <h3>초대 코드로 들어가기</h3>
-      <p class="obs">가족이 보내 준 <b>JIP-0000</b> 코드를 넣으면 같은 집에 들어가요.</p>
+      <p class="obs">가족이 보내 준 <b>JIP-0000</b> 코드를 넣으면 같은 집에 들어가요. 위에서 정한 호칭·캐릭터로 들어가요.</p>
       <div class="field">
         <label for="obCode">초대 코드</label>
         <input class="inp" id="obCode" maxlength="12" placeholder="JIP-1234" autocapitalize="characters" autocomplete="off" />
@@ -223,7 +232,7 @@
           <div class="yardnote" id="yardNote">
             <div class="momwrap" id="roleWrap" data-role="mom" aria-hidden="true"><svg class="momart" id="momArt" viewBox="0 0 120 168"></svg></div>
             <div class="nbub" id="noteBub" role="group" aria-label="엄마의 퀘스트">
-              <div class="qroles" id="roleChips" role="tablist" aria-label="퀘스트 고르기"><button type="button" class="qrole on" role="tab" aria-selected="true" data-qrole="mom" aria-label="엄마의 퀘스트 보기">엄마<i class="qdot" hidden></i></button><button type="button" class="qrole" role="tab" aria-selected="false" data-qrole="dad" aria-label="아빠의 퀘스트 보기">아빠<i class="qdot" hidden></i></button><button type="button" class="qrole" role="tab" aria-selected="false" data-qrole="son" aria-label="아들의 퀘스트 보기">아들<i class="qdot" hidden></i></button></div>
+              <div class="qroles" id="roleChips" role="tablist" aria-label="퀘스트 고르기" hidden></div>
               <div class="nhead"><span class="nttl" id="noteTitle">엄마의 퀘스트</span><span class="nnew" id="noteNew" hidden>NEW</span><span class="nclear" id="noteClear" hidden>🎉 오늘 퀘스트 클리어!</span></div>
               <div class="nlist" id="noteList" aria-live="polite"></div>
               <button type="button" class="nedit" id="noteEdit" aria-label="공지사항 고치기" title="공지사항 고치기">✏️</button>
@@ -333,6 +342,15 @@
       <button type="button" class="xbtn" data-close-notice aria-label="닫기">✕</button>
     </div>
     <p class="nhint" id="noticeHint">물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.</p>
+    <div class="rset" id="charSet">
+      <button type="button" class="rset-head" id="charToggle" aria-expanded="false" aria-controls="charBody">
+        <span><span aria-hidden="true">🎨</span> 가족 캐릭터</span><i aria-hidden="true">▾</i>
+      </button>
+      <div class="rset-body" id="charBody" hidden>
+        <p class="rset-hint">이름에 맞춰 자동으로 골라 둬요. 다른 얼굴로 바꾸고 싶은 사람만 눌러 주세요.</p>
+        <div id="charRows"></div>
+      </div>
+    </div>
     <div class="nrows" id="noticeRows"></div>
     <div class="nrowadd"><button type="button" class="naddrow" id="noticeAddRow"><span aria-hidden="true">＋</span> 한 줄 더 쓰기</button></div>
     <div class="npicker" id="noticePicker" hidden></div>
@@ -389,7 +407,7 @@
 
     <button type="button" class="setrow" id="openSettingsFromFam">
       <span class="sico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span>
-      <span class="stx"><b>설정 · 계정</b><span>내 이름, 로그아웃, 계정 삭제</span></span>
+      <span class="stx"><b>설정 · 계정</b><span>내 호칭·캐릭터, 로그아웃, 계정 삭제</span></span>
       <span class="sgo">›</span>
     </button>
     <p class="fnote">가족이 물건을 고치면 <b>몇 초 안에</b> 모두의 지도에 반영돼요.</p>
@@ -431,12 +449,15 @@
       <div class="mtx"><b id="setName">-</b><span id="setEmail">-</span></div>
     </div>
 
-    <p class="seclabel">내 이름 <span class="rmeta">가족에게 보이는 이름</span></p>
+    <p class="seclabel">집에서 부르는 호칭 <span class="rmeta">가족에게 보이는 이름</span></p>
     <div class="mrow">
-      <input class="minput" id="setNameInput" maxlength="12" aria-label="내 이름" />
+      <input class="minput" id="setNameInput" maxlength="12" placeholder="예: 엄마, 아빠, 유안" aria-label="집에서 부르는 호칭" />
       <button type="button" class="mok" id="setNameSave">저장</button>
     </div>
-    <p class="fnote" style="text-align:left;margin:6px 2px 16px">이미 등록한 물건의 ‘등록한 사람’ 이름도 함께 바뀌어요.</p>
+    <p class="fnote" style="text-align:left;margin:6px 2px 12px">이미 등록한 물건의 ‘등록한 사람’ 이름도 함께 바뀌어요.</p>
+
+    <p class="seclabel">내 캐릭터 <span class="rmeta">퀘스트 칩에 보이는 얼굴</span></p>
+    <div class="setchar" id="setChar"></div>
 
     <p class="seclabel">앱 정보</p>
     <button type="button" class="setrow" data-legal="privacy">
@@ -483,6 +504,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-04"></script>
+<script src="app.js?v=20261207-05"></script>
 </body>
 </html>

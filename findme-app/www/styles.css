@@ -654,18 +654,21 @@ section.panel{margin-top:18px;min-width:0}
 .mom-ink{fill:var(--ink)}
 .mom-line{fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 /* 역할마다 옷·머리 색만 바꿔요 (같은 캐릭터 틀을 씁니다) */
-.yardnote .momwrap[data-role="dad"]{--mom-hair:#3D322B;--mom-dress:#DCE9F7;--mom-apron:#5B7C99;--mom-shoe:#4C443D}
-.yardnote .momwrap[data-role="son"]{--mom-hair:#2E2823;--mom-dress:#FFC978;--mom-apron:#6F8CB5;--mom-shoe:#4A5C78;--mom-cap:#E9705B}
+.yardnote .momwrap[data-role="dad"], .rface[data-role="dad"]{--mom-hair:#3D322B;--mom-dress:#DCE9F7;--mom-apron:#5B7C99;--mom-shoe:#4C443D}
+.yardnote .momwrap[data-role="son"], .rface[data-role="son"]{--mom-hair:#2E2823;--mom-dress:#FFC978;--mom-apron:#6F8CB5;--mom-shoe:#4A5C78;--mom-cap:#E9705B}
+.yardnote .momwrap[data-role="girl"], .rface[data-role="girl"]{--mom-hair:#5C3A28;--mom-dress:#F8C9D4;--mom-apron:#FFF4F6;--mom-shoe:#C2617A;--mom-cap:#E4708A;--mom-collar:#FFF4F6}
 @media (prefers-color-scheme: dark){
-  .yardnote .momwrap[data-role="dad"]{--mom-hair:#6B5B4E;--mom-dress:#3E5872;--mom-apron:#26384B;--mom-collar:#4A4038}
-  .yardnote .momwrap[data-role="son"]{--mom-dress:#7A5A2A;--mom-apron:#37496A;--mom-cap:#8E4437}
+  .yardnote .momwrap[data-role="dad"], .rface[data-role="dad"]{--mom-hair:#6B5B4E;--mom-dress:#3E5872;--mom-apron:#26384B;--mom-collar:#4A4038}
+  .yardnote .momwrap[data-role="son"], .rface[data-role="son"]{--mom-dress:#7A5A2A;--mom-apron:#37496A;--mom-cap:#8E4437}
+  .yardnote .momwrap[data-role="girl"], .rface[data-role="girl"]{--mom-hair:#7A5340;--mom-dress:#6E3A4A;--mom-apron:#4A2F35;--mom-shoe:#8A4457;--mom-cap:#B85A72}
 }
 /* 캐릭터가 바뀔 때 살짝 톡 */
 @keyframes qswap{0%{transform:translateY(4px) scale(.96);opacity:.35}100%{transform:none;opacity:1}}
 .yardnote .momwrap.swap .momart{animation:qswap .3s ease}
 
-/* ---------- 말풍선 위 역할 전환 칩 (엄마 · 아빠 · 아들) ---------- */
-.qroles{display:flex;gap:3px;flex:0 0 auto;margin:0 22px 4px 0}
+/* ---------- 말풍선 위 역할 전환 칩 (우리 집 식구 이름) ---------- */
+.qroles{display:flex;flex-wrap:wrap;gap:3px;flex:0 0 auto;margin:0 22px 4px 0}
+.qroles[hidden]{display:none}
 .qrole{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg2);font-family:var(--font-d);font-size:9.5px;font-weight:700;line-height:1.45;letter-spacing:-.2px;color:var(--ink-sub);transition:background .15s,border-color .15s,color .15s,transform .12s}
 .qrole.on{background:var(--butter);border-color:var(--ink);color:var(--ink);box-shadow:0 1px 0 var(--line-strong)}
 .qrole:active{transform:scale(.92)}
@@ -722,6 +725,40 @@ section.panel{margin-top:18px;min-width:0}
 .nrowadd{margin-top:8px}
 .naddrow{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:999px;border:1.5px dashed var(--line-strong);font-size:12px;font-weight:700;color:var(--ink-sub)}
 .naddrow:disabled{opacity:.4}
+
+/* ---------- 가족 캐릭터 (편집 시트 안 🎨) ---------- */
+.rset{margin:0 0 12px;border-top:1.5px dashed var(--line-strong);border-bottom:1.5px dashed var(--line-strong);padding:2px 0}
+.rset-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 2px;font-family:var(--font-d);font-size:12px;font-weight:800;color:var(--ink-sub);letter-spacing:-.2px}
+.rset-head span{display:inline-flex;align-items:center;gap:5px}
+.rset-head i{font-style:normal;font-size:10px;color:var(--ink-mute);transition:transform .18s}
+.rset-head[aria-expanded="true"]{color:var(--ink)}
+.rset-head[aria-expanded="true"] i{transform:rotate(180deg)}
+.rset-body{padding:0 0 9px}
+.rset-body[hidden]{display:none}
+.rset-hint{margin:0 2px 6px;font-size:10.5px;line-height:1.5;color:var(--ink-mute);letter-spacing:-.2px;word-break:keep-all}
+.crow{display:flex;align-items:center;gap:7px;padding:5px 0}
+.crow + .crow{border-top:1px dashed var(--line)}
+.cname{flex:0 0 56px;display:flex;align-items:center;gap:3px;min-width:0;font-size:11.5px;font-weight:800;color:var(--ink);letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cme{flex:0 0 auto;font-style:normal;font-size:8px;font-weight:800;line-height:1.5;padding:0 4px;border-radius:999px;background:var(--butter);border:1px solid var(--butter-deep);color:var(--ink-sub)}
+.rfaces{display:flex;gap:4px;flex:1;min-width:0}
+.rart{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 1px 2px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);font-size:8.5px;font-weight:700;line-height:1.35;letter-spacing:-.2px;color:var(--ink-sub);transition:background .14s,border-color .14s,transform .12s}
+.rart:active{transform:scale(.94)}
+.rart svg{display:block;width:26px;height:26px}
+.rart.on{border-color:var(--ink);background:var(--butter);color:var(--ink);box-shadow:0 1px 0 var(--line-strong)}
+/* 가족 목록 안 내 캐릭터 */
+.mface{flex:0 0 auto;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;border:1.5px solid var(--line);background:var(--card);margin-left:2px}
+.mface[aria-pressed="true"]{border-color:var(--ink);background:var(--butter)}
+.mface svg{display:block;width:22px;height:22px}
+.mcharbox{display:flex;align-items:center;gap:7px;padding:6px 8px 8px;margin:0 0 6px;border:1.5px dashed var(--line-strong);border-radius:13px;background:var(--bg2)}
+.mcharlab{flex:0 0 auto;font-size:10.5px;font-weight:800;color:var(--ink-sub);letter-spacing:-.2px}
+/* 온보딩·내 정보의 캐릭터 줄 */
+.obfaces{gap:5px}
+.obfaces .rart{padding:5px 2px 4px;font-size:9px}
+.obfaces .rart svg{width:34px;height:34px}
+.setchar{margin:0 0 16px}
+.setchar .rfaces{gap:5px}
+.setchar .rart{padding:5px 2px 4px;font-size:9px}
+.setchar .rart svg{width:34px;height:34px}
 .npicker{margin-top:10px;max-height:32vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px;border:1.5px solid var(--line-strong);border-radius:16px;background:var(--card)}
 .npicker[hidden]{display:none}
 .npkhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 6px;font-size:11px;font-weight:800;color:var(--ink-sub)}

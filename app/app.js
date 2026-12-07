@@ -80,13 +80,22 @@
   var noticeOpen = false;    // 고치기 시트가 열려 있는지
   var noticeRows = [];       // 고치는 중인 줄 { role, at, item_id, name, text }
   var noticePickRow = -1;    // 물건을 고르는 중인 줄 번호
-  var questRole = 'mom';     // 지금 보고 있는 퀘스트 주인 (mom·dad·son)
+  var questRole = 'mom';     // 지금 보고 있는 퀘스트 주인 (가족 user_id)
 
-  var QUEST_ROLES = [
-    { id: 'mom', name: '엄마', title: '엄마의 퀘스트', edit: '엄마의 퀘스트 수정', empty: '엄마가 아직 퀘스트를 안 남겼어요' },
-    { id: 'dad', name: '아빠', title: '아빠의 퀘스트', edit: '아빠의 퀘스트 수정', empty: '아빠가 아직 퀘스트를 안 남겼어요' },
-    { id: 'son', name: '아들', title: '아들의 퀘스트', edit: '아들의 퀘스트 수정', empty: '아들이 아직 퀘스트를 안 남겼어요' }
+  /* 퀘스트 칩 = '함께 쓰는 가족'(house_members) 명단 그대로.
+     칩 이름은 멤버의 display_name(집에서 부르는 호칭)이고, 캐릭터는 이름으로 자동 매칭한 뒤
+     원하는 사람만 엄마·아빠·아들·딸 네 얼굴 중에서 직접 고릅니다.
+     고른 캐릭터는 house_notices.lines 의 { kind:'role_art', arts:{ user_id: art } } 한 줄로
+     가족 폰에 함께 저장됩니다 (SQL 변경 없음). */
+  var MEMBER_ARTS = [
+    { id: 'mom',  name: '엄마' },
+    { id: 'dad',  name: '아빠' },
+    { id: 'son',  name: '아들' },
+    { id: 'girl', name: '딸' }
   ];
+  var roleArts = {};         // user_id → 고른 캐릭터
+  var charOpen = false;      // 퀘스트 편집 시트의 캐릭터 칸이 펼쳐져 있는지
+  var pickChar = false;      // 가족 목록에서 내 캐릭터를 고르는 중
 
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
@@ -168,6 +177,7 @@
       rooms = await createDefaultRooms(hid);
     }
     await refreshPhotoUrls();
+    if ($('#roleChips')) applyRoleArts();    /* 새 가족이 들어오면 칩·캐릭터도 함께 새로 */
   }
 
   async function createDefaultRooms(hid) {
@@ -896,7 +906,8 @@
      엄마는 번머리+앞치마+원피스, 아빠는 짧은 머리+안경+셔츠, 아들은 볼캡+티셔츠+반바지. */
   var QUEST_BODY = 'M58 66c-12.6 0-20.6 7.4-22.6 19.4L28 141c-.6 4.6 2.6 7.4 7.2 7.4h45.6c4.6 0 7.8-2.8 7.2-7.4l-7.4-55.6C78.6 73.4 70.6 66 58 66z';
 
-  function roleArt(role) {
+  function roleArt(role, clipId) {
+    var clip = 'url(#' + (clipId || 'qart-body') + ')';
     var arm = function (d) {
       return '<path d="'+d+'" fill="none" stroke="var(--ink)" stroke-width="12.5" stroke-linecap="round"/>'
         + '<path d="'+d+'" fill="none" stroke="var(--mom-skin)" stroke-width="8.5" stroke-linecap="round"/>';
@@ -917,6 +928,11 @@
       out.push('<path class="mom-hair" d="M38.4 41c-.4-12.4 8.2-21.4 19.6-21.4S78 28.6 77.6 41c-2.4-4.6-5.6-7.2-9.6-8.2-3.4 2.6-8 4-13.6 4-4.4 0-8-1-10.6-2.6-2.4 1.4-4.4 4-5.4 6.8z"/>');
       out.push('<circle class="mom-hair" cx="37.8" cy="43.6" r="4"/>');
       out.push('<circle class="mom-hair" cx="78.2" cy="43.6" r="4"/>');
+    } else if (role === 'girl') {
+      /* 단발 — 귀 옆으로 내려오는 짧은 머리 */
+      out.push('<circle class="mom-hair" cx="58" cy="40" r="24"/>');
+      out.push('<path class="mom-hair" d="M35.4 38c-.8 10.4 0 17.4 3 22 2 3 5.6 2 5.6-1.8V38z"/>');
+      out.push('<path class="mom-hair" d="M80.6 38c.8 10.4 0 17.4-3 22-2 3-5.6 2-5.6-1.8V38z"/>');
     }
 
     out.push('<circle class="mom-skin" cx="58" cy="41" r="21.5"/>');   /* 얼굴 */
@@ -928,6 +944,13 @@
       out.push('<path class="mom-hair" d="M36.6 40c-.6-14 9-24 21.4-24s22 10 21.4 24c-1.8-6-4.6-9.4-7.8-10.8-4 3.8-10 5.4-17.4 4.4-4.4-.6-7-2-8.8-4.4-3.4 1.6-6.6 4.8-8.8 10.8z"/>');
       out.push('<path class="mom-line" d="M58 18.6c-4.4 1.2-7.6 4.2-9.2 9"/>');   /* 가르마 */
       out.push('<circle class="mom-hair-hi" cx="52.6" cy="26.4" r="2.4"/>');
+    } else if (role === 'girl') {
+      /* 앞머리 + 옆으로 묶은 빨간 리본 */
+      out.push('<path class="mom-hair" d="M36.6 40c-.6-14 9-24 21.4-24s22 10 21.4 24c-1.6-5.4-4.2-8.8-7.2-10.4-3.8 3.4-9.6 5-17.2 4.4-4.6-.4-7.6-1.8-9.6-4.4-3.4 1.6-6.4 4.6-8.8 10.4z"/>');
+      out.push('<g transform="translate(40 19) rotate(-22)">'
+        + '<path class="mom-cap" d="M0 0 -9.4 -5.2 -9.4 5.2z"/>'
+        + '<path class="mom-cap" d="M0 0 9.4 -5.2 9.4 5.2z"/>'
+        + '<circle class="mom-ink" cx="0" cy="0" r="1.9" opacity=".55"/></g>');
     } else {
       /* 볼캡 — 모자 통 + 앞챙 + 꼭지 */
       out.push('<path class="mom-cap" d="M37.4 31.8c1-10.4 9.4-17.2 20.6-17.2s19.6 6.8 20.6 17.2c0 1.4-1 2.4-2.4 2.4H39.8c-1.4 0-2.4-1-2.4-2.4z"/>');
@@ -961,9 +984,18 @@
     } else if (role === 'son') {
       out.push('<path class="mom-dress" d="'+QUEST_BODY+'"/>');
       out.push(heart(58, 96, 2.1, '.72'));
-      out.push('<g clip-path="url(#qart-body)"><rect class="mom-apron" x="20" y="121" width="80" height="34" rx="5"/></g>');   /* 반바지 */
+      out.push('<g clip-path="' + clip + '"><rect class="mom-apron" x="20" y="121" width="80" height="34" rx="5"/></g>');   /* 반바지 */
       out.push('<path class="mom-line" style="stroke-opacity:.55" d="M58 123v17"/>');
       out.push('<path class="mom-line" d="M52.6 68q5.4 4 10.8 0"/>');
+    } else if (role === 'girl') {
+      /* 원피스 + 깃 + 가슴 리본 */
+      out.push('<path class="mom-dress" d="'+QUEST_BODY+'"/>');
+      out.push('<path class="mom-apron" d="M58 68 50.6 75.6 58 83.2 65.4 75.6z"/>');
+      out.push('<g transform="translate(58 96)">'
+        + '<path class="mom-cap" d="M0 0 -7.4 -4.1 -7.4 4.1z"/>'
+        + '<path class="mom-cap" d="M0 0 7.4 -4.1 7.4 4.1z"/>'
+        + '<circle class="mom-ink" cx="0" cy="0" r="1.6" opacity=".5"/></g>');
+      out.push('<path class="mom-line" d="M52.8 68q5.2 4 10.4 0"/>');
     } else {
       out.push('<path class="mom-dress" d="'+QUEST_BODY+'"/>');
       out.push('<path class="mom-apron" d="M58 74c-6.6 0-10.8 3.6-10.8 9.4v43.2c0 4.4 4.2 7 10.8 7s10.8-2.6 10.8-7V83.4C68.8 77.6 64.6 74 58 74z"/>');
@@ -974,7 +1006,7 @@
     out.push('<circle class="mom-skin" cx="32" cy="105" r="6"/>');
     out.push(arm('M77 82c6.4-2.4 12-8.4 14.6-16.4'));
     out.push('<circle class="mom-skin" cx="93.5" cy="62" r="6.4"/>');
-    if (role === 'mom') out.push(heart(101.5, 46, 1.5, '.8'));
+    if (role === 'mom' || role === 'girl') out.push(heart(101.5, 46, 1.5, '.8'));
 
     /* ---- 신발 ---- */
     out.push('<ellipse class="mom-shoe" cx="47" cy="151" rx="8" ry="4.6"/>');
@@ -983,8 +1015,9 @@
   }
 
   /* 반바지 같은 옷 조각을 몸 실루엣 안으로 자르는 clipPath (아들 전용) */
-  function roleArtClip() {
-    return '<defs><clipPath id="qart-body"><path d="' + QUEST_BODY + '"/></clipPath></defs>';
+  function roleArtClip(suf) {
+    var id = 'qart-body' + (suf ? '-' + suf : '');
+    return '<defs><clipPath id="' + id + '"><path d="' + QUEST_BODY + '"/></clipPath></defs>';
   }
 
   /* 방 칸 하나 = 방 이름 + 작은 방 아이콘 + 그 방 물건 칩 (칩은 끌어서 다른 방으로 옮길 수 있어요) */
@@ -2442,7 +2475,7 @@
       var cnt = countsByUser[m.user_id] || 0;
       if (mine && editingMe) {
         html += '<div class="mrow edit"><span class="mava mc' + c + '">' + esc(initialOf(m.display_name)) + '</span>'
-          + '<input class="minput" id="mRenInput" maxlength="12" value="' + esc(m.display_name) + '" aria-label="내 이름" />'
+          + '<input class="minput" id="mRenInput" maxlength="12" value="' + esc(m.display_name) + '" placeholder="집에서 부르는 호칭 (예: 엄마, 유안)" aria-label="집에서 부르는 호칭" />'
           + '<button type="button" class="mok" data-ren-ok="1">저장</button>'
           + '<button type="button" class="mcan" data-ren-cancel="1">취소</button></div>';
         return;
@@ -2452,10 +2485,15 @@
         + '<span class="mname">' + esc(m.display_name) + (mine ? '<i class="mme">나</i>' : '') + '</span>'
         + '<span class="mcnt">' + cnt + '개 등록</span>'
         + (mine
-          ? '<button type="button" class="mcol" data-color="1" aria-label="내 색 바꾸기" aria-pressed="' + (pickColor ? 'true' : 'false') + '"><i class="mdot mc' + c + '" aria-hidden="true"></i></button>'
-            + '<button type="button" class="mpenc" data-ren="1" aria-label="내 이름 바꾸기">✎</button>'
+          ? '<button type="button" class="mface" data-charmenu="1" aria-label="내 캐릭터 바꾸기" aria-pressed="' + (pickChar ? 'true' : 'false') + '">'
+              + roleFaceSvg(memberArt(m.user_id), true) + '</button>'
+            + '<button type="button" class="mcol" data-color="1" aria-label="내 색 바꾸기" aria-pressed="' + (pickColor ? 'true' : 'false') + '"><i class="mdot mc' + c + '" aria-hidden="true"></i></button>'
+            + '<button type="button" class="mpenc" data-ren="1" aria-label="내 호칭 바꾸기">✎</button>'
           : '<span class="mdot mc' + c + '" aria-hidden="true" style="margin-left:4px"></span>')
         + '</div>';
+      if (mine && pickChar) {
+        html += '<div class="mcharbox"><span class="mcharlab">내 캐릭터</span>' + charPicker(m.user_id, m.display_name || '나') + '</div>';
+      }
       if (mine && pickColor) {
         var sws = '';
         for (var k = 0; k < MEMBER_COLORS; k++) {
@@ -2630,6 +2668,8 @@
     ava.textContent = initialOf(name);
     var inp = $('#setNameInput');
     if (inp && document.activeElement !== inp) inp.value = name;
+    var ch = $('#setChar');
+    if (ch) ch.innerHTML = charPicker(myKey(), name);
     $('#setVersion').textContent = (CFG.APP_VERSION || '1.0.0') + ' · ' + (isNative() ? 'Android' : 'Web');
   }
 
@@ -3572,6 +3612,15 @@
     $('#obMyName').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); $('#btnCreateHouse').click(); }
     });
+    if ($('#obMyName')) $('#obMyName').addEventListener('input', function () { if (!obArt) paintObChar(); });
+    if ($('#obChar')) $('#obChar').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-obart]');
+      if (!b) return;
+      obArt = b.getAttribute('data-obart');
+      try { localStorage.setItem(PENDING_ART, obArt); } catch (err) {}
+      paintObChar();
+    });
+    paintObChar();
 
     var micBtn = $('#fabMic');
     if (micBtn) micBtn.addEventListener('click', function () { voiceStart('search'); });
@@ -3649,6 +3698,8 @@
     $('#noticeRows').addEventListener('input', onNoticeRowsInput);
     $('#noticeAddRow').addEventListener('click', addNoticeRow);
     $('#noticePicker').addEventListener('click', onNoticePickerClick);
+    $('#charToggle').addEventListener('click', function () { toggleCharPanel(); });
+    $('#charRows').addEventListener('click', onCharPick);
     $('#noticeForm').addEventListener('submit', function (e) { e.preventDefault(); saveNoticeFromSheet(); });
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && house && sb) loadNotices({ quiet: true });
@@ -3705,10 +3756,12 @@
 
     /* ---- 가족 ---- */
     $('#memberList').addEventListener('click', function (e) {
-      if (e.target.closest('[data-ren]')) { editingMe = true; pickColor = false; renderFam(); var ri = $('#mRenInput'); if (ri) { ri.focus(); ri.select(); } return; }
+      if (e.target.closest('[data-ren]')) { editingMe = true; pickColor = false; pickChar = false; renderFam(); var ri = $('#mRenInput'); if (ri) { ri.focus(); ri.select(); } return; }
       if (e.target.closest('[data-ren-cancel]')) { editingMe = false; renderFam(); return; }
       if (e.target.closest('[data-ren-ok]')) { var inp = $('#mRenInput'); var v = inp ? inp.value : ''; editingMe = false; saveMyName(v); return; }
-      if (e.target.closest('[data-color]')) { pickColor = !pickColor; editingMe = false; renderFam(); return; }
+      if (e.target.closest('[data-color]')) { pickColor = !pickColor; pickChar = false; editingMe = false; renderFam(); return; }
+      if (e.target.closest('[data-charmenu]')) { pickChar = !pickChar; pickColor = false; editingMe = false; renderFam(); return; }
+      if (e.target.closest('[data-char]')) { onCharPick(e); return; }
       var sc = e.target.closest('[data-setcolor]');
       if (sc) { saveMyColor(parseInt(sc.getAttribute('data-setcolor'), 10)); return; }
     });
@@ -3820,6 +3873,7 @@
 
     /* ---- 설정 ---- */
     $('#setNameSave').addEventListener('click', function () { saveMyName($('#setNameInput').value); });
+    $('#setChar').addEventListener('click', onCharPick);
     $('#setNameInput').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); saveMyName(this.value); this.blur(); }
     });
@@ -3940,13 +3994,94 @@
 
   function noticeStoreKey() { return 'findme_notices_' + (house ? house.id : 'none'); }
 
-  /* ---- 역할(mom·dad·son) 도우미 ---- */
-  function questMeta(role) {
-    for (var i = 0; i < QUEST_ROLES.length; i++) if (QUEST_ROLES[i].id === role) return QUEST_ROLES[i];
-    return QUEST_ROLES[0];
+  /* ---- 역할 도우미 — '함께 쓰는 가족'(house_members)이 그대로 퀘스트 칩이 됩니다 ---- */
+  function memberArtOk(a) {
+    for (var i = 0; i < MEMBER_ARTS.length; i++) if (MEMBER_ARTS[i].id === a) return a;
+    return null;
   }
-  function roleOfLine(l) {                     /* role 이 없는 예전 줄은 엄마 몫으로 봅니다 */
-    return (l && (l.role === 'dad' || l.role === 'son')) ? l.role : 'mom';
+  function hasJong(s) {                        /* 이름 끝에 받김이 있는지 — '엄마가' / '아들이' */
+    var t = String(s || ''), c = t.charCodeAt(t.length - 1);
+    if (isNaN(c) || c < 0xAC00 || c > 0xD7A3) return false;
+    return (c - 0xAC00) % 28 !== 0;
+  }
+  function myKey() { return (me && me.user_id) || (user && user.id) || 'me'; }
+  function myNickname() {
+    var n = cleanName((me && me.display_name) || '');
+    if (!n && user && user.user_metadata) n = cleanName(user.user_metadata.name || '');
+    return n || '나';
+  }
+  /* 칩 차례 = 가족 명단 차례(joined_at 순). 가족이 아직 없으면 내 이름 하나. */
+  function roleList() {
+    if (members && members.length) {
+      return members.map(function (m) {
+        return { key: m.user_id, name: cleanName(m.display_name) || '가족',
+                 color: typeof m.color_index === 'number' ? m.color_index : 0,
+                 mine: m.user_id === myKey() };
+      });
+    }
+    return [{ key: myKey(), name: myNickname(), color: 0, mine: true }];
+  }
+  function roleByKey(key) {
+    var list = roleList();
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  /* 이름만 보고 캐릭터를 고릅니다 — 엄마·아빠·딸·아들, 모르면 첫 사람은 엄마·나머지는 아들 */
+  function artFromName(name, idx) {
+    var n = String(name || '');
+    if (/엄마|어머니|맘|마미|모친/.test(n)) return 'mom';
+    if (/아빠|아버지|파파|부친/.test(n)) return 'dad';
+    if (/딸|언니|누나|여동생|소녀|공주/.test(n)) return 'girl';
+    if (/아들|남동생|아이|어린이|막내|첫째|둘째|셋째/.test(n)) return 'son';
+    return idx === 0 ? 'mom' : 'son';
+  }
+  function memberArt(key) {
+    var ov = roleArts[key];
+    if (memberArtOk(ov)) return ov;                         /* 직접 고른 캐릭터가 먼저 */
+    var list = roleList();
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return artFromName(list[i].name, i);
+    return 'mom';
+  }
+  function firstRoleKey() { var l = roleList(); return l.length ? l[0].key : 'me'; }
+  function questMeta(key) {
+    var list = roleList(), r = roleByKey(key);
+    if (!r) r = list[0] || { key: myKey(), name: myNickname() };
+    var nm = r.name;
+    return {
+      id: r.key, name: nm, art: memberArt(r.key),
+      title: nm + '의 퀘스트',
+      edit: nm + '의 퀘스트 수정',
+      empty: nm + (hasJong(nm) ? '이' : '가') + ' 아직 퀘스트를 안 남겼어요'
+    };
+  }
+  function isMetaLine(l) { return !!(l && l.kind); }
+  var LEGACY_ROLE = ['mom', 'dad', 'son', 'girl'];     /* 예전 판이 lines 에 적던 역할 이름 */
+  function roleOfLine(l) {
+    if (!l || l.kind) return null;                    /* 설정 줄은 퀘스트가 아니에요 */
+    var list = roleList(), i;
+    for (i = 0; i < list.length; i++) if (list[i].key === l.role) return list[i].key;
+    var k = l.role ? LEGACY_ROLE.indexOf(l.role) : -1;
+    if (k >= 0) return (list[k] || list[0] || {}).key || null;   /* 예전 mom·dad·son → 명단 차례대로 */
+    if (l.role) return null;                          /* 이제 없는 가족의 퀘스트는 숨겨요 */
+    return list.length ? list[0].key : null;          /* role 이 없던 아주 예전 줄은 첫 사람 몫 */
+  }
+  /* lines 안의 캐릭터 설정 줄을 읽어 칩·캐릭터·제목에 반영합니다 */
+  function applyRoleArts() {
+    roleArts = {};
+    var ls = notices.lines || [];
+    for (var i = 0; i < ls.length; i++) {
+      var l = ls[i];
+      if (l && l.kind === 'role_art' && l.arts && typeof l.arts === 'object') { roleArts = l.arts; break; }
+    }
+    var list = roleList(), keep = false;
+    for (var k = 0; k < list.length; k++) if (list[k].key === questRole) keep = true;
+    if (!keep && members.length) {            /* 명단을 알 때만 보던 사람을 바로잡아요 */
+      questRole = list[0].key;
+      try { localStorage.setItem(roleStoreKey(), questRole); } catch (e) {}
+    }
+    renderRoleChips();
+    renderCharPanel();
+    if ($('#momArt')) paintRole(questRole, { quiet: true });
   }
   function roleLines(role) {
     return (notices.lines || []).filter(function (l) { return roleOfLine(l) === role; });
@@ -3984,9 +4119,11 @@
   function roleStoreKey() { return 'findme_quest_role_' + (house ? house.id : 'none'); }
   function readQuestRole() {
     try {
-      var r = localStorage.getItem(roleStoreKey());
-      return (r === 'dad' || r === 'son' || r === 'mom') ? r : 'mom';
-    } catch (e) { return 'mom'; }
+      var r = localStorage.getItem(roleStoreKey()), list = roleList();
+      if (!members.length) return r || myKey();   /* 가족 명단을 아직 못 불러왔으면 저장값 그대로 */
+      for (var i = 0; i < list.length; i++) if (list[i].key === r) return r;
+      return list.length ? list[0].key : myKey();
+    } catch (e) { return firstRoleKey(); }
   }
   function roleKeyOf(r) { return [r.item_id || '', r.name || '', r.text || ''].join('|'); }
 
@@ -3999,32 +4136,49 @@
     if (b) b.setAttribute('aria-label', questMeta(questRole).title);
   }
 
-  /* 역할 칩 — 지금 고른 역할은 진하게, 다른 역할에 새 퀘스트(●)나 안 한 퀘스트(작은 점)가 있으면 점 */
+  /* 역할 칩 — 가족 명단 그대로. 한 사람뿐이면 칩 줄은 숨기고 제목만 보여요. */
+  function renderRoleChips() {
+    var box = $('#roleChips');
+    if (!box) return;
+    var list = roleList();
+    box.hidden = list.length <= 1;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map(function (m) {
+      var sel = m.key === questRole;
+      return '<button type="button" class="qrole' + (sel ? ' on' : '') + '" role="tab" aria-selected="' + (sel ? 'true' : 'false') + '"'
+        + ' data-qrole="' + esc(m.key) + '" aria-label="' + esc(m.name) + '의 퀘스트 보기">' + esc(m.name) + '<i class="qdot" hidden></i></button>';
+    }).join('');
+    paintRoleChips();
+  }
+
+  /* 칩 — 지금 보는 사람은 진하게, 다른 사람에 새 퀘스트(●)나 안 한 퀘스트(작은 점)가 있으면 점 */
   function paintRoleChips() {
     var box = $('#roleChips');
     if (!box) return;
-    QUEST_ROLES.forEach(function (m) {
-      var b = box.querySelector('[data-qrole="' + m.id + '"]');
+    roleList().forEach(function (m) {
+      var b = box.querySelector('[data-qrole="' + m.key + '"]');
       if (!b) return;
-      var on = m.id === questRole;
+      var on = m.key === questRole;
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
       var dot = b.querySelector('.qdot');
       if (!dot) return;
-      var un = roleUnseen(m.id);
-      var undone = !on && roleLines(m.id).some(function (l) { return !l.done; });
+      var un = roleUnseen(m.key);
+      var undone = !on && roleLines(m.key).some(function (l) { return !l.done; });
       dot.hidden = !(un || undone);
       dot.classList.toggle('soft', !un && undone);
     });
   }
 
-  /* 캐릭터를 지금 역할로 바꿉니다 (말풍선 제목·칩도 함께) */
+  /* 캐릭터를 지금 보는 사람 것으로 바꿉니다 (말풍선 제목·칩도 함께) */
   function paintRole(role, opts) {
-    questRole = (role === 'dad' || role === 'son') ? role : 'mom';
-    var art = $('#momArt'), wrap = $('#roleWrap');
-    if (art) art.innerHTML = roleArtClip() + roleArt(questRole);
+    if (roleByKey(role)) questRole = role;          /* 명단을 아직 못 불러왔으면 보던 사람 그대로 */
+    else if (members.length) questRole = firstRoleKey();
+    var art = memberArt(questRole);
+    var el = $('#momArt'), wrap = $('#roleWrap');
+    if (el) el.innerHTML = roleArtClip() + roleArt(art);
     if (wrap) {
-      wrap.setAttribute('data-role', questRole);
+      wrap.setAttribute('data-role', art);
       if (!(opts && opts.quiet)) {
         wrap.classList.remove('swap');
         void wrap.offsetWidth;
@@ -4037,8 +4191,8 @@
   }
 
   function setQuestRole(role, opts) {
-    if (role !== 'mom' && role !== 'dad' && role !== 'son') return;
-    if (role === questRole) { markRoleSeen(role); return; }   /* 같은 역할을 다시 누르면 새 점만 지워요 */
+    if (!roleByKey(role)) return;
+    if (role === questRole) { markRoleSeen(role); return; }   /* 같은 사람을 다시 누르면 새 점만 지워요 */
     paintRole(role, opts);
     try { localStorage.setItem(roleStoreKey(), questRole); } catch (e) {}
     renderNotice();
@@ -4057,7 +4211,10 @@
     notices = { lines: [], updated_at: '', updated_by_name: '' };
     noticesReady = true;
     noticeOpen = false; noticeRows = []; noticePickRow = -1;
+    var lc = readLocalNotices();          /* 이 기기에 캐시된 역할 설정만 먼저 그려요 */
+    if (lc && lc.lines) notices = { lines: lc.lines.filter(isMetaLine), updated_at: '', updated_by_name: '' };
     questRole = readQuestRole();
+    applyRoleArts();
     if ($('#momArt')) paintRole(questRole, { quiet: true });
   }
 
@@ -4083,6 +4240,7 @@
       noticesReady = false;
       var lc = readLocalNotices();
       notices = lc || { lines: [], updated_at: '', updated_by_name: '' };
+      applyRoleArts();
       renderNotice();
       return;
     }
@@ -4097,13 +4255,15 @@
       var l2 = readLocalNotices();
       notices = (l2 && (l2.lines || []).length) ? l2 : { lines: [], updated_at: '', updated_by_name: '' };
     }
+    applyRoleArts();
     renderNotice();
 
     if (!(opts && opts.quiet === false) && before && notices.updated_at && before !== notices.updated_at && !document.hidden) {
-      var fresh = QUEST_ROLES.filter(function (m) { return roleUnseen(m.id); });
-      if (fresh.length === 1) showToast('📢 ' + fresh[0].title + '가 새로 왔어요');
+      var fresh = roleList().filter(function (m) { return roleUnseen(m.key); });
+      if (fresh.length === 1) showToast('📢 ' + fresh[0].name + '의 퀘스트가 새로 왔어요');
       else if (fresh.length > 1) showToast('📢 새 퀘스트가 ' + fresh.length + '개 왔어요');
     }
+    ownPendingArt();
   }
 
   /* ---- 말풍선 그리기 ----
@@ -4212,6 +4372,7 @@
     if (!noticeRows.length) noticeRows.push({ role: questRole, at: '', item_id: '', name: '', text: '', done: false, done_by: '', done_color: null });
     noticePickRow = -1;
     noticeOpen = true;
+    toggleCharPanel(false);
     var h = $('#noticeTitle'); if (h) h.textContent = meta.edit;
     var hint = $('#noticeHint');
     if (hint) hint.textContent = meta.name + ' 몫이에요. 물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.';
@@ -4333,6 +4494,97 @@
     buildNoticeRows();
   }
 
+  /* ---- 가족 캐릭터 (엄마·아빠·아들·딸 네 얼굴) ----
+     이름만 보고 자동으로 골라 두고, 마음에 안 들면 눌러서 바꿔요.
+     고른 값은 lines 의 { kind:'role_art', arts:{ [user_id]: 'mom'|'dad'|'son'|'girl' } } 한 줄로 가족 모두에게 저장됩니다. */
+  /* ---- 온보딩에서 고른 캐릭터는 집에 들어간 뒤 내 칩에 한 번만 씁니다 ---- */
+  var PENDING_ART = 'findme_char_pending';
+  function readPendingArt() { try { return localStorage.getItem(PENDING_ART) || ''; } catch (e) { return ''; } }
+  function clearPendingArt() { try { localStorage.removeItem(PENDING_ART); } catch (e) {} }
+  var obArt = '';
+  function paintObChar() {
+    var box = $('#obChar');
+    if (!box) return;
+    var typed = ($('#obMyName') && $('#obMyName').value) || '';
+    var cur = memberArtOk(obArt) ? obArt : artFromName(typed, 0);
+    box.innerHTML = MEMBER_ARTS.map(function (a) {
+      var on = cur === a.id;
+      return '<button type="button" class="rart' + (on ? ' on' : '') + '" data-obart="' + a.id + '"'
+        + ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + a.name + ' 캐릭터">'
+        + roleFaceSvg(a.id) + '<span>' + a.name + '</span></button>';
+    }).join('');
+  }
+  function ownPendingArt() {
+    var a = readPendingArt();
+    if (!a || !memberArtOk(a) || !house || !me || !noticesReady) return;
+    if (roleArts[me.user_id]) { clearPendingArt(); return; }
+    clearPendingArt();
+    setMemberArt(me.user_id, a);
+  }
+
+  var faceSeq = 0;
+  function roleFaceSvg(art, big) {
+    var id = 'rf' + (++faceSeq);
+    return '<svg class="rface' + (big ? ' big' : '') + '" data-role="' + art + '" viewBox="33 12 50 46" aria-hidden="true">'
+      + roleArtClip(id) + roleArt(art, 'qart-body-' + id) + '</svg>';
+  }
+  function charPicker(key, name) {
+    var cur = memberArt(key);
+    var faces = MEMBER_ARTS.map(function (a) {
+      var on = cur === a.id;
+      return '<button type="button" class="rart' + (on ? ' on' : '') + '" data-char="' + esc(key) + '" data-art="' + a.id + '"'
+        + ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(name) + ' 캐릭터 ' + a.name + '">'
+        + roleFaceSvg(a.id) + '<span>' + a.name + '</span></button>';
+    }).join('');
+    return '<div class="rfaces" role="group" aria-label="' + esc(name) + ' 캐릭터 고르기">' + faces + '</div>';
+  }
+  /* 퀘스트 편집 시트의 캐릭터 칸 — 가족 모두 한 줄씩 */
+  function renderCharPanel() {
+    var box = $('#charRows');
+    if (!box) return;
+    var open = $('#charBody') && !$('#charBody').hidden;
+    if (!open) return;                       /* 접혀 있으면 그릴 필요 없어요 */
+    box.innerHTML = roleList().map(function (m) {
+      return '<div class="crow"><span class="cname">' + esc(m.name) + (m.mine ? '<i class="cme">나</i>' : '') + '</span>'
+        + charPicker(m.key, m.name) + '</div>';
+    }).join('');
+  }
+  function toggleCharPanel(open) {
+    var body = $('#charBody'), head = $('#charToggle');
+    charOpen = (open == null) ? !charOpen : !!open;
+    if (body) body.hidden = !charOpen;
+    if (head) head.setAttribute('aria-expanded', charOpen ? 'true' : 'false');
+    if (charOpen) renderCharPanel();
+  }
+  function withRoleArts(lines, arts) {
+    var rest = (lines || []).filter(function (l) { return !isMetaLine(l); });
+    return [{ kind: 'role_art', arts: arts }].concat(rest);
+  }
+  var charSaving = false;
+  async function setMemberArt(key, art) {
+    if (!house || !key || !memberArtOk(art) || charSaving) return;
+    var next = {};
+    for (var k in roleArts) if (Object.prototype.hasOwnProperty.call(roleArts, k)) next[k] = roleArts[k];
+    next[key] = art;
+    charSaving = true;
+    try {
+      var nm = questMeta(key).name;
+      var ok = await saveNotices(withRoleArts(notices.lines, next), questRole);
+      applyRoleArts();
+      renderNotice();
+      if (famOpen) { pickChar = true; renderFam(); }
+      showToast(ok ? nm + ' 캐릭터를 바꿨어요' : '캐릭터를 이 기기에만 저장했어요');
+    } finally {
+      charSaving = false;
+    }
+  }
+  function onCharPick(e) {
+    var b = e.target.closest('[data-char]');
+    if (!b) return;
+    e.preventDefault();
+    setMemberArt(b.getAttribute('data-char'), b.getAttribute('data-art'));
+  }
+
   async function saveNoticeFromSheet() {
     if (!sb || !house) return;
     var meta = questMeta(questRole);
@@ -4367,6 +4619,7 @@
     var out = [], placed = false;
     for (var i = 0; i < all.length; i++) {
       var l = all[i];
+      if (isMetaLine(l)) { out.push(l); continue; }          /* 역할 설정 줄은 그대로 */
       if (roleOfLine(l) === role) {
         if (!placed) { out = out.concat(roleLines_); placed = true; }
         continue;
@@ -4387,6 +4640,7 @@
     var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
     notices = { lines: lines, updated_at: at, updated_by_name: byName };
     try { localStorage.setItem(noticeStoreKey(), JSON.stringify(notices)); } catch (e) {}
+    applyRoleArts();
     renderNotice();
     if (!sb || !house) return false;
     try {
