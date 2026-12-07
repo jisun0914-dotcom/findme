@@ -3864,7 +3864,7 @@
      · 가족이 공지를 고치면 Realtime + 20초 조회로 말풍선에 NEW 배지가 뜹니다. */
 
   var NOTICE_MAX = 5;        /* 말풍선에 담기는 줄 수 (넘으면 스크롤) */
-  var NOTICE_ROWS_MAX = 6;   /* 시트에서 쓸 수 있는 줄 수 */
+  var NOTICE_ROWS_MAX = 5;   /* 시트에서 쓸 수 있는 줄 수 (말풍선에 담기는 수와 같게) */
 
   function noticeStoreKey() { return 'findme_notices_' + (house ? house.id : 'none'); }
   function noticeSeenKey() { return 'findme_notices_seen_' + (house ? house.id : 'none'); }
