@@ -4062,7 +4062,7 @@
     var list = roleList(), i;
     for (i = 0; i < list.length; i++) if (list[i].key === l.role) return list[i].key;
     var k = l.role ? LEGACY_ROLE.indexOf(l.role) : -1;
-    if (k >= 0) return (list[k] || list[0] || {}).key || null;   /* 예전 mom·dad·son → 명단 차례대로 */
+    if (k >= 0) return (list[k] || list[list.length - 1] || {}).key || null;   /* 예전 mom·dad·son → 명단 차례대로(모자라면 마지막 사람) */
     if (l.role) return null;                          /* 이제 없는 가족의 퀘스트는 숨겨요 */
     return list.length ? list[0].key : null;          /* role 이 없던 아주 예전 줄은 첫 사람 몫 */
   }
