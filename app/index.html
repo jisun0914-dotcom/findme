@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-03" />
+<link rel="stylesheet" href="styles.css?v=20261207-04" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -221,9 +221,10 @@
         <div class="yardwrap">
           <svg class="house hyard" id="houseYard" viewBox="0 0 340 220" aria-hidden="true"></svg>
           <div class="yardnote" id="yardNote">
-            <div class="momwrap" aria-hidden="true"><svg class="momart" id="momArt" viewBox="0 0 120 168"></svg></div>
+            <div class="momwrap" id="roleWrap" data-role="mom" aria-hidden="true"><svg class="momart" id="momArt" viewBox="0 0 120 168"></svg></div>
             <div class="nbub" id="noteBub" role="group" aria-label="엄마의 퀘스트">
-              <div class="nhead"><span class="nttl">엄마의 퀘스트</span><span class="nnew" id="noteNew" hidden>NEW</span><span class="nclear" id="noteClear" hidden>🎉 오늘 퀘스트 클리어!</span></div>
+              <div class="qroles" id="roleChips" role="tablist" aria-label="퀘스트 고르기"><button type="button" class="qrole on" role="tab" aria-selected="true" data-qrole="mom" aria-label="엄마의 퀘스트 보기">엄마<i class="qdot" hidden></i></button><button type="button" class="qrole" role="tab" aria-selected="false" data-qrole="dad" aria-label="아빠의 퀘스트 보기">아빠<i class="qdot" hidden></i></button><button type="button" class="qrole" role="tab" aria-selected="false" data-qrole="son" aria-label="아들의 퀘스트 보기">아들<i class="qdot" hidden></i></button></div>
+              <div class="nhead"><span class="nttl" id="noteTitle">엄마의 퀘스트</span><span class="nnew" id="noteNew" hidden>NEW</span><span class="nclear" id="noteClear" hidden>🎉 오늘 퀘스트 클리어!</span></div>
               <div class="nlist" id="noteList" aria-live="polite"></div>
               <button type="button" class="nedit" id="noteEdit" aria-label="공지사항 고치기" title="공지사항 고치기">✏️</button>
             </div>
@@ -328,10 +329,10 @@
   <form class="sheet nsheet" id="noticeForm" autocomplete="off">
     <div class="grab"></div>
     <div class="sheethead">
-      <h2>엄마의 퀘스트</h2>
+      <h2 id="noticeTitle">엄마의 퀘스트 수정</h2>
       <button type="button" class="xbtn" data-close-notice aria-label="닫기">✕</button>
     </div>
-    <p class="nhint">우리 집 가족 모두에게 보여요. 물건을 고르면 그 이름을 누르는 순간 위치가 열려요.</p>
+    <p class="nhint" id="noticeHint">물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.</p>
     <div class="nrows" id="noticeRows"></div>
     <div class="nrowadd"><button type="button" class="naddrow" id="noticeAddRow"><span aria-hidden="true">＋</span> 한 줄 더 쓰기</button></div>
     <div class="npicker" id="noticePicker" hidden></div>
@@ -482,6 +483,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-03"></script>
+<script src="app.js?v=20261207-04"></script>
 </body>
 </html>
