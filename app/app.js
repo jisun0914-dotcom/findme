@@ -897,11 +897,11 @@
     /* 집 앞 소품 — 관목·화분·현관 매트·돌 (벽 바로 아래 띠) */
     out.push(bushPuff(26,g+15,1));
     out.push(bushPuff(314,g+17,0.94));
-    out.push('<path class="leaf" d="M120 '+(g+22)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
-    out.push('<path class="leaf" d="M120 '+(g+21)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
-    out.push('<path class="leaf" d="M120 '+(g+21)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
-    out.push('<rect class="pot" x="109" y="'+(g+22)+'" width="22" height="4" rx="2"/>');
-    out.push('<path class="pot" d="M110 '+(g+25)+'h20l-3 10h-14z"/>');
+    out.push('<path class="leaf" d="M58 '+(g+22)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
+    out.push('<path class="leaf" d="M58 '+(g+21)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
+    out.push('<path class="leaf" d="M58 '+(g+21)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
+    out.push('<rect class="pot" x="47" y="'+(g+22)+'" width="22" height="4" rx="2"/>');
+    out.push('<path class="pot" d="M48 '+(g+25)+'h20l-3 10h-14z"/>');
     out.push('<rect class="mat" x="150" y="'+(g+11)+'" width="52" height="12" rx="6"/>');
     out.push('<path class="mat-line" d="M160 '+(g+15)+'h10M160 '+(g+19)+'h10"/>');
     /* 잔디 결 — 마당이 넓어 보이게 */
@@ -910,11 +910,11 @@
       out.push('<path class="tuft" d="M'+x+' '+y+'q-3 -7 -6 -10M'+x+' '+y+'q0 -8 1 -12M'+x+' '+y+'q3 -6 7 -9"/>');
     });
     /* 꽃 */
-    [[62,54],[38,96],[76,126],[150,138],[206,120],[300,118],[324,140],[104,88]].forEach(function (p) {
+    [[84,52],[38,96],[76,126],[150,138],[206,120],[300,118],[324,140],[28,64]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
-    /* 강아지 — 현관 앞에 앉아 꼬리를 살랑살랑 (누르면 가족 한마디를 남기는 시트가 열립니다) */
-    out.push('<g class="pup-tap" data-pup="1">' + pupArt(196, 124, 1.8) + '</g>');
+    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 가족 한마디를 남기는 시트가 열립니다) */
+    out.push('<g class="pup-tap" data-pup="1">' + pupArt(118, 124, 1.8) + '</g>');
     return out.join('');
   }
   /* ================================================== 마당 멍멍이 한 줄 말풍선
@@ -938,6 +938,7 @@
     } catch (e) { return null; }
   }
 
+  var lastPupShown = null;
   function renderPup() {
     var btn = $('#pupNote'), tx = $('#pupNoteText');
     if (!btn || !tx) return;
@@ -947,6 +948,13 @@
     btn.setAttribute('aria-label', t
       ? '멍멍이 말풍선 · ' + t + ' · 눌러서 고치기'
       : '멍멍이 말풍선 · 가족에게 한마디 남기기');
+    /* 한 줄이 바뀌면 말풍선이 살짝 톡 튀어 오릅니다 (가족이 새로 남긴 걸 알아채기 쉽게) */
+    if (t !== lastPupShown) {
+      lastPupShown = t;
+      btn.classList.remove('pop');
+      void btn.offsetWidth;
+      btn.classList.add('pop');
+    }
   }
 
   /* ---- 읽기: 서버(house_notices) → 없으면 이 기기 ---- */
