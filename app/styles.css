@@ -661,6 +661,7 @@ section.panel{margin-top:18px;min-width:0}
   .yardnote .momwrap[data-role="dad"], .rface[data-role="dad"]{--mom-hair:#6B5B4E;--mom-dress:#3E5872;--mom-apron:#26384B;--mom-collar:#4A4038}
   .yardnote .momwrap[data-role="son"], .rface[data-role="son"]{--mom-dress:#7A5A2A;--mom-apron:#37496A;--mom-cap:#8E4437}
   .yardnote .momwrap[data-role="girl"], .rface[data-role="girl"]{--mom-hair:#7A5340;--mom-dress:#6E3A4A;--mom-apron:#4A2F35;--mom-shoe:#8A4457;--mom-cap:#B85A72}
+  .rface{--mom-skin:#9C7A5C}   /* 어두운 테마에서도 얼굴이 또렷하게 */
 }
 /* 캐릭터가 바뀔 때 살짝 톡 */
 @keyframes qswap{0%{transform:translateY(4px) scale(.96);opacity:.35}100%{transform:none;opacity:1}}
