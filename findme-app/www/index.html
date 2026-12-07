@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261207-12" />
+<link rel="stylesheet" href="styles.css?v=20261207-13" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -339,6 +339,7 @@
       <button type="button" class="xbtn" data-close-notice aria-label="닫기">✕</button>
     </div>
     <p class="nhint" id="noticeHint">물건을 고르면 그 이름을 누르는 순간 위치가 열려요. 가족 모두에게 보여요.</p>
+    <div class="qroles nqroles" id="sheetRoles" role="tablist" aria-label="받는 사람 고르기" hidden></div>
     <div class="nrows" id="noticeRows"></div>
     <div class="nrowadd"><button type="button" class="naddrow" id="noticeAddRow"><span aria-hidden="true">＋</span> 한 줄 더 쓰기</button></div>
     <div class="npicker" id="noticePicker" hidden></div>
@@ -489,6 +490,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261207-12"></script>
+<script src="app.js?v=20261207-13"></script>
 </body>
 </html>

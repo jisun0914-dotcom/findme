@@ -15,6 +15,7 @@
   --room:#FFF6E1; --room-sel:#FFE9C2; --wall:#FFFDF8;
   --roof:#FF8B69; --roof-shade:#EF6E4B; --roof-line:#C9522F; --roof-shine:#FFF3E2;
   --sky1:#E9F3FA; --sky2:#FFF7EA; --cloud:#FFFFFF;
+  --spar:#EAC08C; --spar-cap:#B8824D; --spar-wing:#D3A067; --spar-belly:#FFF7E6; --spar-cheek:#FFBFA4; --spar-beak:#F0906F;
   --grass:#CFE4C4; --bush:#9FCF95; --bush-hi:#BCE2B1; --flower:#FFC2AE;
   --pot:#F0906F; --leaf:#8FC78C; --stone:#F5EAD6; --mat:#FFB9A2; --mat-line:#EE9B80;
   --pup:#F9E3BC; --pup-ear:#E4B27C; --pup-muzzle:#FFF7E8;
@@ -39,6 +40,7 @@
     --room:#2E2620; --room-sel:#40311F; --wall:#241D18;
     --roof:#C4603E; --roof-shade:#A9502F; --roof-line:#8C3D26; --roof-shine:#FFD9BE;
     --sky1:#1B2430; --sky2:#241E18; --cloud:#39424E;
+    --spar:#A57C52; --spar-cap:#6F4F31; --spar-wing:#8B663C; --spar-belly:#CBB694; --spar-cheek:#8B5B48; --spar-beak:#C97F5F;
     --grass:#2A3A28; --bush:#3B5A3C; --bush-hi:#4C6C4B; --flower:#6B4A42;
     --pot:#7A4635; --leaf:#4E7A55; --stone:#3B332B; --mat:#5B3D34; --mat-line:#7A5144;
     --pup:#4E3E2E; --pup-ear:#6E5741; --pup-muzzle:#5C4B39;
@@ -165,6 +167,21 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
 .house .pup-ink{fill:var(--ink)}
 .house .pup-line{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
 .house .pup-tail{transform-box:fill-box;transform-origin:6% 92%;animation:tailwag 1.15s ease-in-out infinite}
+/* ---------- 지붕 위 참새 (라이트·다크) ---------- */
+.house .spar-body{fill:var(--spar);stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
+.house .spar-belly{fill:var(--spar-belly)}
+.house .spar-cap{fill:var(--spar-cap)}
+.house .spar-wing{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}
+.house .spar-feather{fill:none;stroke:var(--ink);stroke-width:1;opacity:.3;stroke-linecap:round}
+.house .spar-tail{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
+.house .spar-tail2{fill:var(--spar-cap);stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round}
+.house .spar-beak{fill:var(--spar-beak);stroke:var(--ink);stroke-width:1.1;stroke-linejoin:round}
+.house .spar-cheek{fill:var(--spar-cheek);opacity:.7}
+.house .spar-ink{fill:var(--ink)}
+.house .spar-glint{fill:#FFFCF6}
+.house .spar-foot{fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.house .spar-bob{transform-box:fill-box;transform-origin:50% 100%;animation:sparBob 4.4s ease-in-out infinite}
+@keyframes sparBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.3px)}}
 @keyframes tailwag{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(11deg)}}
 .house .pup-heart{opacity:0;transform-box:fill-box;transform-origin:center;animation:pupLove 4.6s ease-in-out infinite}
 @keyframes pupLove{0%,66%,100%{opacity:0;transform:translateY(3px) scale(.55)}78%{opacity:.95;transform:translateY(-2px) scale(1)}93%{opacity:0;transform:translateY(-8px) scale(1.05)}}
@@ -604,10 +621,6 @@ section.panel{margin-top:18px;min-width:0}
 .vbar.insheet{margin-top:6px;background:var(--bg2)}
 .inp.vfilled{animation:vfill 1.2s ease}
 @keyframes vfill{0%{box-shadow:0 0 0 0 rgba(60,141,115,0)}18%{box-shadow:0 0 0 3px rgba(60,141,115,.35);background:var(--sage-soft)}100%{box-shadow:0 0 0 0 rgba(60,141,115,0)}}
-.dtop .dsay{flex:0 0 auto;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--bg2);border:1.5px solid var(--line-strong);color:var(--ink-sub);transition:background .15s,color .15s,transform .12s}
-.dtop .dsay svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.dtop .dsay:active{transform:scale(.92)}
-.dtop .dsay.on{background:var(--accent);color:#fff;border-color:var(--ink)}
 
 /* ---------- 말로 찾은 답 (목소리 + 다시 읽기) ---------- */
 .vans{display:flex;align-items:center;gap:9px;margin-top:9px;padding:11px 13px;background:var(--sage-soft);border:1.5px solid var(--sage);border-radius:16px;box-shadow:var(--shadow);cursor:pointer;animation:fadein .2s ease}
@@ -640,6 +653,12 @@ section.panel{margin-top:18px;min-width:0}
 
 /* ---------- 마당 자리 ---------- */
 .housescene .yardwrap{position:relative;z-index:4;margin-top:0}
+/* 쪽지가 하나도 없을 땐 카드를 감추고 우체통·강아지만 마당 가운데에 (마당도 짧게) */
+.housescene.yard-empty .yardnote .famwrap{left:37%;width:34%}
+/* 카드가 없을 땐 집 앞 소품(현관 매트·화분·돌)이 우체통과 겹치지 않게 걷어 냅니다 */
+.housescene.yard-empty .house .mat,.housescene.yard-empty .house .mat-line,
+.housescene.yard-empty .house .stone,.housescene.yard-empty .house .pot,
+.housescene.yard-empty .house .leaf{display:none}
 .housescene .hyard{display:block;width:100%;height:auto}
 .house .grass-top{fill:none;stroke:var(--ink);stroke-opacity:.08;stroke-width:2}
 .yardnote{position:absolute;inset:0;pointer-events:none}
@@ -652,29 +671,48 @@ section.panel{margin-top:18px;min-width:0}
 @media (hover:hover){.yardnote .mailbtn:hover{transform:translateY(-1px)}}
 
 /* ---------- 마당 우체통 색 (라이트·다크) — 집 지붕과 같은 빨간 우체통 ---------- */
-:root{--mbox:#EF5B45;--mbox-deep:#C7432F;--mbox-post:#F2E1C2;--mbox-slot:#6B3A2C;--mbox-env:#FFFDF7;--mbox-flag:#FFC978}
+:root{--mbox:#EF5B45;--mbox-deep:#C7432F;--mbox-dark:#A3301F;--mbox-hi:#FF9C84;--mbox-post:#F6E4C4;--mbox-grain:#C9A97B;--mbox-slot:#5C2A1F;--mbox-env:#FFFCF2;--mbox-flag:#FFC978;--brass:#E9B45E;--brass-hi:#FFDC9F;--mbox-seal:#E2553F;
+  --tag-bg:#FFF8E6;--tag-line:#E6CDA0;--paper-line:rgba(203,172,126,.32)}
 @media (prefers-color-scheme: dark){
-  :root{--mbox:#D25640;--mbox-deep:#A63C2B;--mbox-post:#514334;--mbox-slot:#2A1510;--mbox-env:#F3E6D0;--mbox-flag:#C99447}
+  :root{--mbox:#D25640;--mbox-deep:#A63C2B;--mbox-dark:#7E2919;--mbox-hi:#E9805F;--mbox-post:#544736;--mbox-grain:#8A7454;--mbox-slot:#210D08;--mbox-env:#F3E6D0;--mbox-flag:#C99447;--brass:#C08F45;--brass-hi:#E8C181;--mbox-seal:#C64E3B;
+    --tag-bg:#3A2E23;--tag-line:#6B5238;--paper-line:rgba(255,236,200,.07)}
 }
 .house .mbox-shadow{fill:var(--ink);opacity:.09}
 .house .mbox-post{fill:var(--mbox-post);stroke:var(--ink);stroke-width:2}
-.house .mbox-post-line{fill:none;stroke:var(--ink);stroke-width:1.1;opacity:.22;stroke-linecap:round}
+.house .mbox-grain{fill:none;stroke:var(--mbox-grain);stroke-width:1.1;stroke-linecap:round;opacity:.85}
+.house .mbox-grain.thin{opacity:.4;stroke-width:.9}
 .house .mbox-body{fill:var(--mbox);stroke:var(--ink);stroke-width:2.2;stroke-linejoin:round}
-.house .mbox-door{fill:none;stroke:var(--mbox-deep);stroke-width:1.6;opacity:.7}
-.house .mbox-slot{fill:var(--mbox-slot);opacity:.5}
-.house .mbox-env rect{fill:var(--mbox-env);stroke:var(--ink);stroke-width:1.3}
-.house .mbox-env path{fill:none;stroke:var(--ink);stroke-width:1;opacity:.5;stroke-linecap:round;stroke-linejoin:round}
+.house .mbox-hi{fill:none;stroke:var(--mbox-hi);stroke-width:3.4;stroke-linecap:round;opacity:.75}
+.house .mbox-roof{fill:var(--mbox-deep);stroke:var(--ink);stroke-width:2.2;stroke-linejoin:round}
+.house .mbox-roof-hi{fill:none;stroke:var(--mbox-hi);stroke-width:2.4;stroke-linecap:round;opacity:.6}
+.house .mbox-door{fill:none;stroke:var(--mbox-deep);stroke-width:1.6;opacity:.55}
+.house .mbox-trim{fill:none;stroke:var(--brass);stroke-width:2.4}
+.house .mbox-slot{fill:var(--mbox-slot);opacity:.85}
+.house .mbox-lock{fill:var(--brass);stroke:var(--ink);stroke-width:1.1}
+.house .mbox-lockline{fill:none;stroke:var(--mbox-slot);stroke-width:1.1;stroke-linecap:round}
+.house .mbox-env rect{fill:var(--mbox-env);stroke:var(--ink);stroke-width:1.4}
+.house .mbox-env path{fill:none;stroke:var(--ink);stroke-width:1;opacity:.45;stroke-linecap:round;stroke-linejoin:round}
+.house .mbox-seal{fill:var(--mbox-env);stroke:var(--mbox-deep);stroke-width:1.2}
+.house .mbox-env .mbox-heart{fill:var(--mbox-seal);stroke:var(--mbox-env);stroke-width:.7;opacity:1}
+.house .mbox-leaf{fill:var(--bush);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}
+.house .mbox-stem{fill:none;stroke:var(--leaf);stroke-width:1.6;stroke-linecap:round}
+.house .mbox-petal{fill:var(--flower);stroke:var(--ink);stroke-width:1.1}
+.house .mbox-petal-c{fill:var(--butter-deep)}
 .house .mbox-flag{transform-box:view-box;transform-origin:58px 40px;transform:rotate(86deg)}
 .house .mbox-flagpole{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round}
 .house .mbox-pennant{fill:var(--mbox-flag);stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
 /* 깃발만 아주 살짝 흔들어요 (강아지 꼬리처럼) */
 .house .mbox-pennant{animation:mboxwave 3.4s ease-in-out infinite}
 @keyframes mboxwave{0%,100%{opacity:.92}50%{opacity:1}}
-/* 우체통 위 손그림 화살표 + '편지 쓰기' 라벨 */
-.house .mh-pill{fill:var(--butter);stroke:var(--ink);stroke-width:1.8}
-.house .mh-txt{font-family:var(--font-d);font-size:14px;fill:var(--ink);letter-spacing:-.2px}
-.house .mh-arrow,.house .mh-head{fill:none;stroke:var(--ink);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-.house .mailhint{animation:mhnudge 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:60% 100%}
+/* 우체통 바로 위 작은 '✏️ 편지 쓰기' 뱃지 — 화살표 없이 ▾ 말꼬리만 */
+.house .mh-tag{fill:var(--tag-bg);stroke:var(--tag-line);stroke-width:1.6;stroke-linejoin:round}
+.house .mh-txt{font-family:var(--font-d);font-size:12.4px;fill:var(--ink);letter-spacing:-.3px}
+.house .mp-body{fill:#F7BE72;stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
+.house .mp-tip{fill:#FFFCF3;stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
+.house .mp-eraser{fill:var(--accent-soft);stroke:var(--ink);stroke-width:.8}
+.house .mp-lead{fill:var(--ink)}
+.house .mailhint{transform-box:fill-box;transform-origin:50% 100%}
+.house .mh-nudge{animation:mhnudge 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
 @keyframes mhnudge{0%,100%{transform:translateY(0)}50%{transform:translateY(1.2px)}}
 
 /* ---------- 마당 가족 그림의 사람별 색 (엄마·아빠·아이) ---------- */
@@ -721,10 +759,14 @@ section.panel{margin-top:18px;min-width:0}
 .qrole{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;padding:3px 8px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg2);font-family:var(--font-d);font-size:11px;font-weight:700;line-height:1.45;letter-spacing:-.3px;color:var(--ink);transition:background .15s,border-color .15s,color .15s,transform .12s}
 .qrole.on{background:var(--butter);border-color:var(--ink);color:var(--ink);box-shadow:0 1px 0 var(--line-strong)}
 .qrole:active{transform:scale(.92)}
+/* 쪽지 쓰기 시트 맨 위 받는 사람 칩 (마당 카드가 숨겨져 있어도 여기서 바로 고름) */
+.nqroles{margin:0 0 11px;gap:5px}
+.nqroles .qrole{padding:4px 11px;font-size:12px;background:var(--card)}
 .tuft{fill:none;stroke:var(--bush);stroke-width:2.2;stroke-linecap:round;opacity:.7}
 
-/* ---------- 말풍선 (엄마의 공지사항) ---------- */
-.nbub{position:absolute;left:34.5%;right:2.4%;top:6%;bottom:auto;min-height:48%;max-height:92%;pointer-events:auto;display:flex;flex-direction:column;padding:8px 10px 7px;border-radius:16px;background:var(--card);border:2px solid var(--ink);box-shadow:0 3px 0 rgba(36,30,27,.12);text-align:left}
+/* ---------- 말풍선 (엄마의 공지사항 · 편지지 줄무늬) ---------- */
+.nbub{position:absolute;left:34.5%;right:2.4%;top:6%;bottom:auto;min-height:48%;max-height:92%;pointer-events:auto;display:flex;flex-direction:column;padding:8px 10px 7px;border-radius:16px;background-color:var(--card);background-image:repeating-linear-gradient(to bottom,transparent 0 20px,var(--paper-line) 20px 21px);background-position:0 30px;border:2px solid var(--ink);box-shadow:0 3px 0 rgba(36,30,27,.12);text-align:left}
+.nbub[hidden]{display:none}
 .nhead{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;flex:0 0 auto;padding-right:24px}
 .nttl{font-family:var(--font-d);font-size:13.5px;line-height:1.25;color:var(--ink);letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nclear{flex:0 0 auto;padding:1px 6px;border-radius:999px;background:var(--sage-soft);border:1px solid var(--sage);color:var(--sage-deep);font-size:9.5px;font-weight:800;line-height:1.5;letter-spacing:-.1px;white-space:nowrap}
@@ -798,8 +840,8 @@ section.panel{margin-top:18px;min-width:0}
   /* 좁은 폰 — 우체통을 조금 줄이고 쪽지 카드에 자리를 내어 줍니다 */
   .yardnote .famwrap{width:28.5%}
   .nbub{left:31.5%}
-  /* 그림은 작아져도 '편지 쓰기' 글씨는 읽히게 */
-  .house .mh-txt{font-size:16.5px}
+  /* 그림은 작아져도 '편지 쓰기' 뱃지는 읽히게 — 뱃지 전체를 조금 키웁니다 */
+  .house .mailhint{transform:scale(1.34)}
 }
 @media (max-width:360px){
   .nbub{padding:7px 8px 6px}
