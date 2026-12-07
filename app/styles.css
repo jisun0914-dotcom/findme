@@ -15,7 +15,7 @@
   --room:#FFF6E1; --room-sel:#FFE9C2; --wall:#FFFDF8;
   --roof:#FF8B69; --roof-shade:#EF6E4B; --roof-line:#C9522F; --roof-shine:#FFF3E2;
   --sky1:#E9F3FA; --sky2:#FFF7EA; --cloud:#FFFFFF;
-  --spar:#EAC08C; --spar-cap:#B8824D; --spar-wing:#D3A067; --spar-belly:#FFF7E6; --spar-cheek:#FFBFA4; --spar-beak:#F0906F;
+  --spar:#EAC08C; --spar-cap:#B8824D; --spar-wing:#C28D55; --spar-belly:#FFF7E6; --spar-cheek:#FFBFA4; --spar-beak:#F0906F;
   --grass:#CFE4C4; --bush:#9FCF95; --bush-hi:#BCE2B1; --flower:#FFC2AE;
   --pot:#F0906F; --leaf:#8FC78C; --stone:#F5EAD6; --mat:#FFB9A2; --mat-line:#EE9B80;
   --pup:#F9E3BC; --pup-ear:#E4B27C; --pup-muzzle:#FFF7E8;
@@ -40,7 +40,7 @@
     --room:#2E2620; --room-sel:#40311F; --wall:#241D18;
     --roof:#C4603E; --roof-shade:#A9502F; --roof-line:#8C3D26; --roof-shine:#FFD9BE;
     --sky1:#1B2430; --sky2:#241E18; --cloud:#39424E;
-    --spar:#A57C52; --spar-cap:#6F4F31; --spar-wing:#8B663C; --spar-belly:#CBB694; --spar-cheek:#8B5B48; --spar-beak:#C97F5F;
+    --spar:#A57C52; --spar-cap:#6F4F31; --spar-wing:#7A5836; --spar-belly:#CBB694; --spar-cheek:#8B5B48; --spar-beak:#C97F5F;
     --grass:#2A3A28; --bush:#3B5A3C; --bush-hi:#4C6C4B; --flower:#6B4A42;
     --pot:#7A4635; --leaf:#4E7A55; --stone:#3B332B; --mat:#5B3D34; --mat-line:#7A5144;
     --pup:#4E3E2E; --pup-ear:#6E5741; --pup-muzzle:#5C4B39;

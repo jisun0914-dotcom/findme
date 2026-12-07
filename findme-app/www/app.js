@@ -991,10 +991,10 @@
         +'<ellipse class="spar-body" cx="0" cy="-10.6" rx="9.6" ry="8.6"/>'
         /* 배 — 크림색 */
         +'<path class="spar-belly" d="M-4 -5.2C-3 -12.6 2.6 -15.8 7.2 -13.6C8.8 -9.4 7.8 -4 3.6 -2.4C1 -1.4 -2.2 -2.8 -4 -5.2Z"/>'
-        /* 날개 */
-        +'<path class="spar-wing" d="M-5.8 -13.8C-3.2 -17 1.6 -17.2 4.9 -14.9C4.1 -11.6 1 -9.6 -2.6 -10C-4.2 -10.2 -5.2 -11.8 -5.8 -13.8Z"/>'
-        +'<path class="spar-feather" d="M-3.4 -14C-1.6 -12.8 .4 -12 2.6 -11.6"/>'
-        +'<path class="spar-feather" d="M-1.2 -15.8C.6 -14.6 2.6 -13.8 4.8 -13.4"/>'
+        /* 날개 — 몸통에 붙은 둥근 날개깃 */
+        +'<ellipse class="spar-wing" cx="-2" cy="-12.2" rx="5.6" ry="3.4" transform="rotate(-10 -2 -12.2)"/>'
+        +'<path class="spar-feather" d="M-5.4 -12.6C-3.6 -11.8 -1.2 -11.6 1.2 -11.8"/>'
+        +'<path class="spar-feather" d="M-4.2 -14C-2.4 -13.2 0 -13 2.2 -13.2"/>'
         /* 머리 */
         +'<circle class="spar-body" cx="4.2" cy="-19" r="7.2"/>'
         /* 갈색 머리 — 참새의 갈색 이마 */
