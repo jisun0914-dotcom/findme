@@ -3158,7 +3158,7 @@
     } else if (/busy/i.test(c)) {
       msg = '음성 인식을 마저 하고 있어요. 잠깐 뒤에 다시 말해 주세요.';
     } else if (/not_available|unavailable|unimplemented|not_implemented/i.test(c)) {
-      msg = '이 폰에서는 음성 인식을 쓸 수 없어요. ＋ 물건 등록을 눌러 이름을 적어 주세요.';
+      msg = '이 폰에서는 음성 인식을 쓸 수 없어요. 방을 눌러 이름을 적어 주세요.';
     } else if (/no_speech|no_match|timeout|speech_timeout|client|audio|stopped/i.test(c)) {
       msg = '잘 안 들렸어요. 한 번 더 말해 주세요.';
     } else {
