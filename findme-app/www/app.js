@@ -1396,10 +1396,10 @@
           + ' aria-label="' + esc(it.name) + ' 자세한 위치 보기">' + esc(it.name) + '</button>';
       }).join('');
     } else {
-      body = '<button type="button" class="rcadd" data-add="' + esc(r.id) + '" aria-label="' + esc(r.name) + '에 물건 등록">＋ 물건</button>';
+      body = '';   /* 빈 방 — 방 칸을 누르면 그 방으로 바로 물건을 등록합니다 */
     }
     return '<article class="roomcell k-' + roomKind(r) + (wide ? ' wide' : '') + '" data-room="' + esc(r.id) + '"'
-      + ' role="button" tabindex="0" aria-label="' + esc(r.name) + ' · 물건 ' + list.length + '개">'
+      + ' role="button" tabindex="0" aria-label="' + esc(r.name) + ' · 물건 ' + list.length + '개 · 눌러서 물건 등록">'
       + '<div class="rchead">'
         + '<svg class="rk" viewBox="0 0 60 33" aria-hidden="true">' + motifFor(r)(1, 1) + '</svg>'
         + '<span class="rcname">' + esc(r.name) + '</span>'
@@ -2485,6 +2485,19 @@
     $('#aiPanel').hidden = true;
     $('#aiCandidates').innerHTML = '';
     aiStatus('사진에서 읽은 후보예요');
+  }
+
+  /* 방 칸 빈 곳을 누를 때 — 그 방을 골라 두고 등록 시트를 바로 엽니다 */
+  function openRoomAdd(roomId) {
+    var qEl = $('#q');
+    if (qEl && qEl.value) {
+      qEl.value = ''; q = ''; qRaw = '';
+      var cq = $('#clearQ'); if (cq) cq.hidden = true;
+      showAnswer('');
+    }
+    selected = roomId;
+    render();
+    openSheetNew(roomId);
   }
 
   function openSheetNew(roomId, prefill) {
@@ -3985,31 +3998,23 @@
       render();
     });
 
-    /* 방 칸을 누르면 그 방이 ‘등록할 방’으로 골라집니다 (＋ 물건 등록의 기본 방) */
+    /* 방 칸(빈 곳 포함)을 누르면 그 방이 골라진 채로 ‘새 물건 등록’ 시트가 바로 열립니다.
+       물건 칩은 상세 보기·끌어 옮기기로 가므로 여기로 오지 않아요 */
     var roomGrid = $('#roomGrid');
     if (roomGrid) {
       roomGrid.addEventListener('click', function (e) {
         if (dndSuppress) return;
-        if (e.target.closest('.mchip') || e.target.closest('.rcadd')) return; /* 칩·＋ 물건은 각자 처리 */
+        if (e.target.closest('.mchip')) return; /* 물건 칩은 상세 보기·끌어 옮기기로 */
         var c = e.target.closest('.roomcell');
         if (!c) return;
-        if (qEl && qEl.value) {
-          qEl.value = ''; q = ''; qRaw = '';
-          var cqR = $('#clearQ'); if (cqR) cqR.hidden = true;
-          showAnswer('');
-        }
-        selected = c.getAttribute('data-room');
-        render();
-        var snm = roomName(selected);
-        showToast(snm + eulParticle(snm) + ' 골랐어요 · ＋ 물건 등록하면 여기로 들어가요');
+        openRoomAdd(c.getAttribute('data-room'));
       });
       roomGrid.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         var c = e.target.closest('.roomcell');
         if (!c) return;
         e.preventDefault();
-        selected = c.getAttribute('data-room');
-        render();
+        openRoomAdd(c.getAttribute('data-room'));
       });
     }
     bindDragAndDrop();
@@ -4296,8 +4301,6 @@
         if (g) { closeDetail(true); openSheetEdit(g); }
         return;
       }
-      var add = e.target.closest('[data-add]');
-      if (add) { openSheetNew(add.getAttribute('data-add')); return; }
       var addq = e.target.closest('[data-add-q]');
       if (addq) { openSheetNew(selected, qRaw); return; }
       if (e.target.closest('[data-close-detail]')) { closeDetail(); return; }

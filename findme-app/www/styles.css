@@ -252,8 +252,6 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
 .mchip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:inline-flex;align-items:center;max-width:100%;border-radius:999px;padding:4px 9px;font-size:13.5px;font-weight:800;line-height:1.25;background:var(--mbg,var(--sage-soft));color:var(--mfg,var(--ink));word-break:break-all;letter-spacing:-.3px;box-shadow:0 1px 0 rgba(36,30,27,.07);transition:transform .12s,box-shadow .15s,opacity .12s;touch-action:manipulation}
 .mchip:active{transform:scale(.94)}
 .mchip.srconce{opacity:.22}
-.rcadd{font-size:12px;font-weight:700;color:var(--ink-sub);border:1.5px dashed var(--line-strong);border-radius:999px;padding:3px 9px;background:transparent;letter-spacing:-.2px}
-.rcadd:active{background:var(--bg2)}
 .mghost{position:fixed;left:0;top:0;z-index:120;pointer-events:none;transform:scale(1.1) rotate(-2deg);box-shadow:0 12px 24px rgba(36,30,27,.3);opacity:.97}
 .mghost.back{transition:left .18s ease,top .18s ease,transform .18s ease;transform:none;opacity:.9}
 body.chdnd{-webkit-user-select:none;user-select:none}
