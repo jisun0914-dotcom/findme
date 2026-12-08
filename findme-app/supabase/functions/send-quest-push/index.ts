@@ -90,10 +90,6 @@ function clip(value: unknown, max: number): string {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-function uuidList(value: unknown): string[] {
-  return Array.isArray(value) ? value.map((v) => String(v || "").trim()).filter(Boolean) : [];
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST 요청만 받습니다." }, 405);
@@ -153,8 +149,6 @@ Deno.serve(async (req: Request) => {
   if (!meRow) {
     return json({ error: "이 집의 가족만 알림을 보낼 수 있습니다." }, 403);
   }
-  const memberIds = new Set(rows.map((m) => m.user_id));
-
   let recipientIds: string[] = [];
   let title = "";
   let bodyText = "";
@@ -183,24 +177,14 @@ Deno.serve(async (req: Request) => {
     if (String(line.by || "") !== meId) {
       return json({ error: "이 편지를 쓴 사람만 알림을 보낼 수 있습니다." }, 403);
     }
-    const toAll = !line.targets || line.targets === "all" ||
-      (Array.isArray(line.targets) && line.targets.length === 0);
-    const wanted = toAll
-      ? rows.map((m) => m.user_id)
-      : uuidList(line.targets);
-    recipientIds = wanted.filter((id) => memberIds.has(id) && id !== meId);
+    /* 편지는 늘 같은 집 '다른 가족 모두'에게 (받는 사람 고르기 없음 · 쓴 사람 폰은 빼고) */
+    recipientIds = rows.map((m) => m.user_id).filter((id) => id !== meId);
 
-    const names = Array.isArray(line.target_names) ? line.target_names.map((n) => clip(n, 20)).filter(Boolean) : [];
-    const toName = toAll
-      ? "우리가족"
-      : names.length
-        ? (names.length <= 2 ? names.join(", ") : `${names[0]} 외 ${names.length - 1}명`)
-        : "가족";
     const fromName = clip(line.by_name, 20) || clip(body.from_name, 20) || clip(meRow.display_name, 20) || "가족";
     const text = clip(line.text, MAX_BODY);
-    title = `[찾아줘 💌] To. ${toName}`;
-    bodyText = `From. ${fromName}${text ? ` · ${text}` : ""}`;
-    data = { type: "letter", house_id: houseId, to: toAll ? "all" : "pick" };
+    title = `[찾아줘 💌] From. ${fromName}`;
+    bodyText = text || "새 편지가 도착했어요";
+    data = { type: "letter", house_id: houseId, to: "all" };
   } else {
     // 4-B) 예전 퀘스트 쪽지 (호환)
     const roleRaw = String(body.role_user_id || "").trim();
