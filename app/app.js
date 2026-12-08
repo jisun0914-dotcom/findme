@@ -1418,18 +1418,29 @@
     var t = pupTargets();
     var to = (t === 'all') ? 'all' : t.filter(function (id) { return id !== user.id; });
     if (Array.isArray(to) && !to.length) return;
+    var payload = {
+      house_id: house.id,
+      kind: 'pup_line',
+      target_user_ids: to,
+      notice_at: pupLine.at,
+      from_name: pupFromName(),
+      text: String(pupLine.text).slice(0, 60)
+    };
+    /* 서버가 편지 알림을 아는지 먼저 dryRun 으로 확인합니다.
+       (예전 함수가 아직 올라가 있으면 옛 쪽지 알림이 나갈 수 있어, 편지 제목이 확인될 때만 보냅니다.) */
     try {
-      var req = sb.functions.invoke('send-quest-push', {
-        body: {
-          house_id: house.id,
-          kind: 'pup_line',
-          target_user_ids: to,
-          notice_at: pupLine.at,
-          from_name: pupFromName(),
-          text: String(pupLine.text).slice(0, 60)
-        }
+      var probe = sb.functions.invoke('send-quest-push', {
+        body: Object.assign({}, payload, { dryRun: true })
       });
-      if (req && req.catch) req.catch(function () { /* 알림은 없어도 편지는 남습니다 */ });
+      if (!probe || !probe.then) return;
+      probe.then(function (r) {
+        var d = (r && r.data) || {};
+        if (String(d.title || '').indexOf('[찾아줘 💌]') !== 0) return;
+        try {
+          var req = sb.functions.invoke('send-quest-push', { body: payload });
+          if (req && req.catch) req.catch(function () { /* 알림은 없어도 편지는 남습니다 */ });
+        } catch (e) { /* 알림은 없어도 편지는 남습니다 */ }
+      }, function () { /* 알림은 없어도 편지는 남습니다 */ });
     } catch (e) { /* 알림은 없어도 편지는 남습니다 */ }
   }
 
