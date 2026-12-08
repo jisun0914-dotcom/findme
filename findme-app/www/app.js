@@ -753,7 +753,9 @@
     var t = $('#toast');
     if (!t) return;
     t.textContent = msg;
+    t.classList.remove('wrap');          /* 우선 한 줄로 — 넘칠 때만 줄바꿈 */
     t.classList.add('show');
+    if (t.scrollWidth > t.clientWidth + 1) t.classList.add('wrap');
     clearTimeout(toastT);
     toastT = setTimeout(function () { t.classList.remove('show'); }, 2400);
   }
