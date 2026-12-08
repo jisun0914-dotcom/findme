@@ -104,7 +104,7 @@
      · 로그인 + 집 입장 → 알림 권한 → PushNotifications.register() → 받은 FCM 토큰을
        Supabase public.push_tokens 에 적습니다 (user_id · house_id · token).
      · 편지를 남기면 Edge Function send-quest-push 가 받는 가족 폰에
-       `[찾아줘 💌] To. 엄마` / `From. 지선 · 저녁 7시에 다 같이 먹어요` 알림을 보냅니다.
+       `[찾아줘 💌] From. 지선` / 편지 내용 알림을 보냅니다.
      · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 편지·물건을 새로 받습니다. */
   var PUSH_CHANNEL = 'findme_notice';
   var pushToken = '';        /* 이 기기의 FCM 토큰 */
@@ -1031,11 +1031,10 @@
   }
   /* ================================================== 마당 강아지 편지
      · 마당 강아지 옆 말풍선은 우리 집 '편지' 게시판입니다.
-     · 누가(From.) 누구에게(To. 우리가족 / To. 고른 가족) 보내는 편지를 한 줄로 띄웁니다.
+     · 누가 썼는지(From.)와 내용을 한 줄로 띄웁니다. 받는 사람은 늘 우리 가족 모두.
      · 저장은 이미 있는 house_notices 표를 그대로 씁니다 (새 SQL 없음):
-       lines 배열 안 { kind:'pup_line', text, by, by_name, at, targets, target_names }
+       lines 배열 안 { kind:'pup_line', text, by, by_name, at, targets:'all' }
          · targets       — 'all' 이면 우리 가족 모두, 아니면 user_id 배열(골라서 보낸 가족)
-         · target_names  — 그때 고른 가족의 호칭 (가족이 나가도 글자는 남게)
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
   var PUP_DEFAULT = '가족에게 편지를 써 보세요';

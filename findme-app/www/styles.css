@@ -664,7 +664,7 @@ section.panel{margin-top:18px;min-width:0}
 /* 생각 말풍선 점 — 강아지에서 말풍선으로 이어지는 작은 원 두 개 */
 .pup-dots{filter:drop-shadow(1px 2px 0 rgba(36,30,27,.12))}
 .pup-dots circle{fill:var(--bg2);stroke:var(--ink);stroke-width:2}
-/* 말풍선 안쪽 — 위에 To./From. 한 줄, 아래에 편지 내용(두 줄까지) */
+/* 말풍선 안쪽 — 위에 From. 한 줄, 아래에 편지 내용(두 줄까지) */
 .pupnote-body{position:relative;display:flex;flex-direction:column;align-items:center;gap:1.5px;min-width:0;max-width:100%}
 .pupnote-meta{display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;font-family:var(--font-b);font-size:9.5px;font-weight:700;line-height:1.15;letter-spacing:-.2px;color:var(--ink-sub);white-space:nowrap;overflow:hidden}
 .pupnote-meta[hidden]{display:none}
