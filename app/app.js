@@ -1226,7 +1226,7 @@
       var cut = String(pupLine.text || '').slice(0, 24);
       showToast('💌 새 편지 · To. ' + pupToLabel() + ' · From. ' + pupFromName() + (cut ? ' · ' + cut : ''));
     }
-    if (pupLine) pupSeenSome = true;
+    pupSeenSome = true;   /* 이제부터 이 화면에서 새 편지가 오면 토스트로 알려 줍니다 */
   }
 
   /* ---- 저장: 다른 줄은 그대로 두고 pup_line 한 줄만 갈아 끼웁니다 ---- */
