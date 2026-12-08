@@ -25,7 +25,6 @@
     { name: '창고·베란다' },
     { name: '펜트리' }
   ];
-  var QUICK = ['맨 위 칸', '왼쪽 안쪽', '오른쪽 앞줄', '파우치 안', '투명 박스', '뒤쪽'];
 
   /* ---------------------------------------------------------------- 도우미 */
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -2472,13 +2471,14 @@
     }
   }
 
-  function detailSegs(v) { return String(v || '').split('·').map(function (x) { return x.trim(); }).filter(Boolean); }
-  function buildQuick() {
-    var segs = detailSegs($('#fDetail').value);
-    $('#qChips').innerHTML = QUICK.map(function (c) {
-      var on = segs.indexOf(c) >= 0;
-      return '<button type="button" class="qc' + (on ? ' on' : '') + '" data-qc="' + esc(c) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c) + '</button>';
-    }).join('');
+  /* 같이 있는 물건 칸은 평소엔 접어 둡니다 — 필요할 때만 버튼으로 펼쳐요 */
+  function setItemsOpen(open) {
+    var fold = $('#itemsFold'), btn = $('#itemsToggle');
+    if (!fold || !btn) return;
+    fold.classList.toggle('open', !!open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.querySelector('.mbi').textContent = open ? '−' : '+';
+    $('#itemsToggleText').textContent = open ? '같은 위치에 물건 접기' : '같은 위치에 물건 더 등록하기';
   }
 
   function resetAi() {
@@ -2517,7 +2517,7 @@
     $('#saveBtn').disabled = false;
     resetAi();
     buildRoomPick();
-    buildQuick();
+    setItemsOpen(false);
     openSheetEl(sheetWrap);
     sheetOpen = true;
   }
@@ -2541,7 +2541,7 @@
     $('#saveBtn').disabled = false;
     resetAi();
     buildRoomPick();
-    buildQuick();
+    setItemsOpen(!!$('#fItems').value);
     openSheetEl(sheetWrap);
     sheetOpen = true;
   }
@@ -2786,10 +2786,11 @@
     if (names.length) {
       $('#fName').value = names[0];
       $('#fItems').value = names.slice(1).join(', ');
+      if ($('#fItems').value) setItemsOpen(true);
       $('#fName').classList.remove('bad');
       $('#errName').hidden = true;
     }
-    if (c.detail) { $('#fDetail').value = c.detail; buildQuick(); }
+    if (c.detail) $('#fDetail').value = c.detail;
     if (c.room_id && roomById(c.room_id)) { pickRoom = c.room_id; buildRoomPick(); }
     else if (c.room_name) {
       var target = null;
@@ -3689,7 +3690,6 @@
       openSheetNew(roomId);
       $('#fName').value = name;
       $('#fDetail').value = detail;
-      buildQuick();
       flashField('#fName');
       showToast(errText(e) + ' · 저장하기를 눌러 다시 시도해 주세요');
       return;
@@ -3750,7 +3750,6 @@
     }
     if (p.detail) {
       $('#fDetail').value = p.detail;
-      buildQuick();
       flashField('#fDetail');
       parts.push(p.detail);
     }
@@ -4073,17 +4072,9 @@
       pickRoom = b.getAttribute('data-pick');
       buildRoomPick();
     });
-    $('#qChips').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-qc]');
-      if (!b) return;
-      var c = b.getAttribute('data-qc');
-      var segs = detailSegs($('#fDetail').value);
-      var i = segs.indexOf(c);
-      if (i >= 0) segs.splice(i, 1); else segs.push(c);
-      $('#fDetail').value = segs.join(' · ');
-      buildQuick();
+    $('#itemsToggle').addEventListener('click', function () {
+      setItemsOpen(!$('#itemsFold').classList.contains('open'));
     });
-    $('#fDetail').addEventListener('input', buildQuick);
 
     ['fPhoto', 'fPhotoCam'].forEach(function (id) {
       var el = document.getElementById(id);

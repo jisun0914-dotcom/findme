@@ -360,6 +360,15 @@ section.panel{margin-top:18px;min-width:0}
 .sheetfoot{display:flex;gap:10px;margin:6px -18px 0;position:sticky;bottom:0;padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);background:var(--card);border-top:1px solid var(--line)}
 .sheetfoot .btn{flex:1}
 #sheetForm{padding-bottom:0}
+/* ---------- 같이 있는 물건 접기 (기본 닫힘) ---------- */
+.morewrap{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .3s ease,opacity .22s ease}
+.morewrap.open{grid-template-rows:1fr;opacity:1}
+.morewrap>.moreinner{overflow:hidden;min-height:0;visibility:hidden;transition:visibility 0s .3s}
+.morewrap.open>.moreinner{visibility:visible;transition-delay:0s}
+.morewrap .field{margin-bottom:0}
+.morebtn{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin:14px 0 10px;padding:7px 2px;background:transparent;border:0;color:var(--sage);font-family:var(--font-b);font-size:13.5px;font-weight:700;letter-spacing:-.2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.morebtn:active{opacity:.55}
+.morebtn .mbi{flex:0 0 auto;width:19px;height:19px;border:1.6px solid currentColor;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:400;line-height:1;padding-bottom:1px}
 .confirm{border:1.5px solid var(--line-strong);border-radius:16px;padding:14px;background:var(--bg2);margin-top:6px}
 .confirm[hidden]{display:none}
 .confirm p{margin:0 0 11px;font-size:13px;text-align:center;color:var(--ink-sub)}
@@ -401,12 +410,6 @@ section.panel{margin-top:18px;min-width:0}
 .chips .tag:active{transform:scale(.95)}
 .dfoot{position:sticky;bottom:0;margin:2px -18px 0;padding:13px 18px calc(env(safe-area-inset-bottom) + 14px);background:var(--card);border-top:1px solid var(--line)}
 .dfoot .btn{width:100%}
-
-/* ---------- detail quick chips ---------- */
-.qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.qc{font-size:12px;font-weight:600;color:var(--ink-sub);background:var(--bg2);border:1.5px solid var(--line-strong);border-radius:999px;padding:6px 10px;transition:background .15s,border-color .15s,color .15s,transform .12s}
-.qc.on{background:var(--sage-soft);border-color:var(--sage);color:var(--sage-deep)}
-.qc:active{transform:scale(.94)}
 
 /* ---------- ai result panel ---------- */
 .spark{width:17px;height:17px;fill:var(--accent-deep)}

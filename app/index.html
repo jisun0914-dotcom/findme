@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261208-12" />
+<link rel="stylesheet" href="styles.css?v=20261208-13" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -309,16 +309,22 @@
 
     <div class="field">
       <label for="fDetail">자세한 위치 <span class="opt">(선택)</span></label>
-      <input class="inp" id="fDetail" maxlength="60" placeholder="예) 화장대 위 두 번째 서랍 · 파란 지퍼백 뒤" />
-      <div class="qchips" id="qChips" role="group" aria-label="자주 쓰는 위치 표현"></div>
-      <p class="hint">몇 번째 칸인지까지 적으면 가족도 바로 찾아요</p>
+      <input class="inp" id="fDetail" maxlength="60" placeholder="예) 책상 오른쪽 두번째 서랍" />
     </div>
 
-    <div class="field">
-      <label for="fItems">같이 있는 물건 <span class="opt">(선택)</span></label>
-      <input class="inp" id="fItems" placeholder="차키, 우산, 택배 칼" />
-      <p class="hint">쉼표(,)로 구분하면 방 목록에 물건마다 하나씩 보여요</p>
+    <div class="morewrap" id="itemsFold">
+      <div class="moreinner">
+        <div class="field">
+          <label for="fItems">같이 있는 물건 <span class="opt">(선택)</span></label>
+          <input class="inp" id="fItems" placeholder="차키, 우산, 택배 칼" />
+          <p class="hint">쉼표(,)로 구분하면 방 목록에 물건마다 하나씩 보여요</p>
+        </div>
+      </div>
     </div>
+
+    <button type="button" class="morebtn" id="itemsToggle" aria-expanded="false" aria-controls="itemsFold">
+      <span class="mbi" aria-hidden="true">+</span><span id="itemsToggleText">같은 위치에 물건 더 등록하기</span>
+    </button>
 
     <div class="sheetfoot" id="sheetFoot">
       <button type="submit" class="btn primary" id="saveBtn">저장하기</button>
@@ -488,6 +494,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261208-12"></script>
+<script src="app.js?v=20261208-13"></script>
 </body>
 </html>
