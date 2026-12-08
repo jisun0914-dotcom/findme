@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261208-02" />
+<link rel="stylesheet" href="styles.css?v=20261208-03" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -226,9 +226,14 @@
         </div>
         <div class="yardwrap">
           <svg class="house hyard" id="houseYard" viewBox="0 0 340 150" aria-hidden="true"></svg>
-          <button type="button" class="pupnote empty" id="pupNote" aria-label="멍멍이 말풍선 · 모두에게 한마디 남기기">
+          <button type="button" class="pupnote empty" id="pupNote" aria-label="강아지 편지 · 편지 쓰기">
             <svg class="pupnote-shape" aria-hidden="true"><path d=""/></svg>
-            <span class="pupnote-txt" id="pupNoteText">가족에게 한마디 남겨 보세요</span>
+            <span class="pupnote-tag" aria-hidden="true">편지</span>
+            <span class="pupnote-new" id="pupNew" hidden>NEW</span>
+            <span class="pupnote-body">
+              <span class="pupnote-meta" id="pupNoteMeta" hidden></span>
+              <span class="pupnote-txt" id="pupNoteText">가족에게 편지를 써 보세요</span>
+            </span>
             <span class="pupnote-pen" aria-hidden="true">✏️</span>
             <span class="pupnote-spark" aria-hidden="true"><i></i><i></i><i></i></span>
           </button>
@@ -451,21 +456,33 @@
   </div>
 </div>
 
-<!-- 마당 모두에게 한마디 -->
+<!-- 마당 강아지 편지 -->
 <div class="sheetwrap" id="pupWrap" hidden>
   <div class="backdrop" data-close-pup></div>
   <form class="sheet pupsheet" id="pupForm" autocomplete="off" novalidate>
     <div class="grab"></div>
     <button type="button" class="xbtn pupx" data-close-pup aria-label="닫기">✕</button>
-    <p class="pupsub">마당 말풍선에 모두 함께 보여요. 짧게 한 줄만!</p>
-    <input class="inp" id="pupInput" maxlength="40" placeholder="예) 냉장고에 딸기 있어 🍓" aria-label="모두에게 남길 한마디" />
+    <div class="puphead">
+      <span class="pupdog" aria-hidden="true">🐶</span>
+      <h2 id="pupTitle">편지쓰기</h2>
+      <span class="pupfrom"><span class="pupfrom-lab">From.</span> <b id="pupFromName">가족</b><span class="pupfrom-me" id="pupFromMe">나</span></span>
+    </div>
+    <p class="pupsub">마당 강아지가 가족에게 전하는 편지예요. 짧게 한 줄!</p>
+    <div class="pupwho">
+      <div class="pupwho-top">
+        <span class="pupwho-lab">받는 사람</span>
+        <span class="pupwho-hint">여럿 골라도 돼요</span>
+      </div>
+      <div class="pupfam" id="pupFam" role="group" aria-label="받는 사람 고르기"></div>
+    </div>
+    <input class="inp" id="pupInput" maxlength="40" placeholder="예) 저녁 7시에 다 같이 먹어요" aria-label="편지 내용" />
     <div class="pupmeta">
       <span class="pupnote-local" id="pupLocalNote" hidden>지금은 이 기기에만 저장돼요</span>
       <span class="pupcount"><span id="pupCount">0</span>/40</span>
     </div>
     <div class="puprow">
       <button type="button" class="btn ghost" id="pupClear">지우기</button>
-      <button type="submit" class="btn primary" id="pupSave">저장</button>
+      <button type="submit" class="btn primary" id="pupSave">💌 보내기</button>
     </div>
   </form>
 </div>
@@ -481,6 +498,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261208-02"></script>
+<script src="app.js?v=20261208-03"></script>
 </body>
 </html>

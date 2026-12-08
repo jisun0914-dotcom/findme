@@ -99,6 +99,114 @@
     return m;
   }
 
+  /* ================================================================ 🔔 편지 푸시 (FCM)
+     안드로이드 설치 앱에서만 켭니다 (웹은 브라우저 알림을 쓰지 않아요).
+     · 로그인 + 집 입장 → 알림 권한 → PushNotifications.register() → 받은 FCM 토큰을
+       Supabase public.push_tokens 에 적습니다 (user_id · house_id · token).
+     · 편지를 남기면 Edge Function send-quest-push 가 받는 가족 폰에
+       `[찾아줘 💌] To. 엄마` / `From. 지선 · 저녁 7시에 다 같이 먹어요` 알림을 보냅니다.
+     · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 편지·물건을 새로 받습니다. */
+  var PUSH_CHANNEL = 'findme_notice';
+  var pushToken = '';        /* 이 기기의 FCM 토큰 */
+  var pushStarted = false;   /* 리스너를 한 번만 붙이기 */
+  var pushSaving = false;
+  var pushListeners = [];
+
+  function pushPlugin() {
+    if (!isNative()) return null;
+    var P = plugin('PushNotifications');
+    return (P && P.addListener) ? P : null;
+  }
+
+  async function startPush() {
+    var P = pushPlugin();
+    if (!P || !sb || !user) return;
+    if (pushStarted) { savePushToken(); return; }   /* 집을 바꾸면 토큰의 집만 다시 적습니다 */
+    pushStarted = true;
+    try {
+      if (P.createChannel) {
+        await P.createChannel({
+          id: PUSH_CHANNEL, name: '찾아줘 편지', description: '가족이 보낸 편지와 우리 집 소식',
+          importance: 4, visibility: 1, vibration: true
+        });
+      }
+      pushListeners.push(await P.addListener('registration', function (t) {
+        var v = (t && t.value) || '';
+        if (!v) return;
+        pushToken = v;
+        savePushToken();
+      }));
+      pushListeners.push(await P.addListener('registrationError', function (e) {
+        console.warn('[findme] 편지 알림 등록 실패', (e && e.error) || e);
+      }));
+      pushListeners.push(await P.addListener('pushNotificationReceived', function (n) {
+        onPushReceived(n);
+      }));
+      pushListeners.push(await P.addListener('pushNotificationActionPerformed', function (a) {
+        onPushTapped(a);
+      }));
+      var perm = await P.checkPermissions();
+      if (!perm || perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+        perm = await P.requestPermissions();
+      }
+      if (!perm || perm.receive !== 'granted') return;   /* 알림을 끈 분은 조용히 지나갑니다 */
+      await P.register();
+    } catch (e) {
+      console.warn('[findme] 편지 알림 시작 실패', e && (e.message || e));
+    }
+  }
+
+  async function savePushToken() {
+    if (!pushToken || !sb || !house || !user || pushSaving) return;
+    pushSaving = true;
+    try {
+      await sb.from('push_tokens').upsert({
+        user_id: user.id,
+        house_id: house.id,
+        token: pushToken,
+        platform: 'android',
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id,token' });
+    } catch (e) {
+      /* 표가 아직 없거나 잠깐 끊겨도 앱은 그대로 — 다음에 다시 적습니다 */
+    } finally {
+      pushSaving = false;
+    }
+  }
+
+  async function clearPushToken() {
+    if (!pushToken || !sb) return;
+    try { await sb.from('push_tokens').delete().eq('token', pushToken); } catch (e) {}
+    pushToken = '';
+  }
+
+  function pushTextOf(n) {
+    var t = (n && (n.title || (n.notification && n.notification.title))) || '';
+    var b = (n && (n.body || (n.notification && n.notification.body))) || '';
+    return b || t;
+  }
+
+  function onPushReceived(n) {
+    var msg = pushTextOf(n);
+    if (msg) showToast(msg);
+    if (!house) return;
+    try { loadPup(); } catch (e) {}
+    queueReload();
+  }
+
+  function onPushTapped(a) {
+    var n = (a && a.notification) || {};
+    var data = n.data || {};
+    if (!house) return;
+    var done = function () {
+      markPupRead();
+      var bub = $('#pupNote');
+      if (bub && bub.scrollIntoView) bub.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    try { loadPup().then(done, done); } catch (e) { done(); }
+    queueReload();
+  }
+
   /* ================================================================ 데이터 */
   function dbErr(res, what) {
     if (res && res.error) {
@@ -199,7 +307,7 @@
     photoUrls = {};
     selected = '';
     q = ''; qRaw = '';
-    pupLine = null; pupLines = []; pupReady = true;
+    pupLine = null; pupLines = []; pupReady = true; pupSeenSome = false; pupSeenAt = '';
     try {
       await loadHouseData();
     } catch (e) {
@@ -218,6 +326,7 @@
     startRealtime();
     try { await loadPup(); } catch (e) {}
     startPupWatch();
+    startPush();      /* 🔔 안드로이드 앱: 알림 권한 → FCM 토큰을 우리 집에 적기 (웹은 지나갑니다) */
   }
 
   /* ------------------------------------------------------- 실시간 (가족 동기화) */
@@ -593,6 +702,7 @@
   }
 
   async function signOut() {
+    await clearPushToken();          /* 이 기기의 알림 토큰을 내 계정에서 떼어 냅니다 */
     try { await sb.auth.signOut(); } catch (e) {}
     stopRealtime();
     user = null; house = null; houses = []; members = []; rooms = []; items = []; me = null; photoUrls = {};
@@ -919,17 +1029,63 @@
     out.push('<g class="pup-tap" data-pup="1">' + pupArt(58, 131, 1.8) + '</g>');
     return out.join('');
   }
-  /* ================================================== 마당 멍멍이 한 줄 말풍선
-     · 마당 강아지 옆 말풍선에 모두가 남긴 한 줄만 띄웁니다.
+  /* ================================================== 마당 강아지 편지
+     · 마당 강아지 옆 말풍선은 우리 집 '편지' 게시판입니다.
+     · 누가(From.) 누구에게(To. 우리가족 / To. 고른 가족) 보내는 편지를 한 줄로 띄웁니다.
      · 저장은 이미 있는 house_notices 표를 그대로 씁니다 (새 SQL 없음):
-       lines 배열 안 { kind:'pup_line', text, by, by_name, at } 한 줄.
-       예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다.
+       lines 배열 안 { kind:'pup_line', text, by, by_name, at, targets, target_names }
+         · targets       — 'all' 이면 우리 가족 모두, 아니면 user_id 배열(골라서 보낸 가족)
+         · target_names  — 그때 고른 가족의 호칭 (가족이 나가도 글자는 남게)
+       예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
-  var PUP_DEFAULT = '가족에게 한마디 남겨 보세요';
+  var PUP_DEFAULT = '가족에게 편지를 써 보세요';
   var PUP_MAX = 40;
+  var pupTo = 'all';        /* 'all' | 'pick' — 받는 사람 (픽은 user_id 여러 명) */
+  var pupPick = {};         /* 'pick' 일 때 고른 가족 user_id → true */
+  var pupNew = false;       /* 내게 온 새 편지 (아직 안 읽음) */
+  var pupSeenAt = '';       /* 새 편지 토스트를 이미 띄운 at */
+  var pupSeenSome = false;  /* 이번에 집에 들어온 뒤 편지를 한 번이라도 본 적 있는지 (첫 화면 토스트 방지) */
 
   function pupStoreKey() { return 'findme_pupline_' + (house ? house.id : 'none'); }
+  function pupReadKey() { return 'findme_notice_read_' + (house ? house.id : 'none') + '_' + (user ? user.id : 'anon'); }
   function pupTxt() { return (pupLine && pupLine.text) ? String(pupLine.text) : ''; }
+  function pupFromName() { return (pupLine && cleanName(pupLine.by_name)) || '가족'; }
+  function pupTargets() {
+    var t = pupLine && pupLine.targets;
+    return (t === 'all' || (Array.isArray(t) && t.length)) ? t : 'all';   /* targets 없는 예전 줄 = 우리가족 */
+  }
+  function pupTargetNames() {
+    var n = pupLine && pupLine.target_names;
+    return Array.isArray(n) ? n.filter(Boolean) : [];
+  }
+  /* 말풍선·알림에 쓰는 받는 사람 표기 — '우리가족' 또는 '엄마, 아빠' (셋 이상이면 '엄마 외 2명') */
+  function pupToLabel() {
+    if (pupTargets() === 'all') return '우리가족';
+    var names = pupTargetNames();
+    if (!names.length) return '우리가족';
+    return names.length <= 2 ? names.join(', ') : (names[0] + ' 외 ' + (names.length - 1) + '명');
+  }
+  function pupMine() { return !!(pupLine && user && pupLine.by === user.id); }
+  function pupForMe() {
+    if (!pupLine || !user || pupMine()) return false;
+    var t = pupTargets();
+    return t === 'all' || t.indexOf(user.id) >= 0;
+  }
+  function pupReadAt() { try { return localStorage.getItem(pupReadKey()) || ''; } catch (e) { return ''; } }
+  function pupIsUnread() {
+    if (!pupForMe()) return false;
+    var r = pupReadAt();
+    /* 지금 말풍선에 뜽 편지를 아직 안 열어 봤으면 새 편지 (열면 그 편지의 at 을 적어 둠) */
+    return !!pupLine.at && String(pupLine.at) !== r;
+  }
+  /* 확인(말풍선·편지를 누르거나 알림을 눌렀을 때) → 이 편지는 읽은 것으로 */
+  function markPupRead() {
+    if (pupLine && pupLine.at) {
+      try { localStorage.setItem(pupReadKey(), String(pupLine.at)); } catch (e) {}
+    }
+    pupNew = false;
+    renderPup();
+  }
 
   function readLocalPup() {
     try {
@@ -976,17 +1132,33 @@
     lastPupShape = key;
   }
 
+  function pupMetaHtml() {
+    if (!pupTxt()) return '';
+    return '<span class="pn-to">To. ' + esc(pupToLabel()) + '</span>'
+      + '<i aria-hidden="true">·</i>'
+      + '<span class="pn-from">From. ' + esc(pupFromName()) + (pupMine() ? ' <b class="pn-me">나</b>' : '') + '</span>';
+  }
+
   var lastPupShown = null;
   function renderPup() {
-    var btn = $('#pupNote'), tx = $('#pupNoteText');
+    var btn = $('#pupNote'), tx = $('#pupNoteText'), meta = $('#pupNoteMeta'), nw = $('#pupNew');
     if (!btn || !tx) return;
     var t = pupTxt();
     tx.textContent = t || PUP_DEFAULT;
+    if (meta) {
+      var mh = pupMetaHtml();
+      meta.innerHTML = mh;
+      meta.hidden = !mh;
+    }
+    pupNew = pupIsUnread();
+    if (nw) nw.hidden = !pupNew;
+    btn.classList.toggle('hasnew', pupNew);
+    btn.classList.toggle('mine', !!t && pupMine());
     drawPupBubble();
     btn.classList.toggle('empty', !t);
     btn.setAttribute('aria-label', t
-      ? '멍멍이 말풍선 · ' + t + ' · 눌러서 고치기'
-      : '멍멍이 말풍선 · 모두에게 한마디 남기기');
+      ? '강아지 편지 · To. ' + pupToLabel() + ' · From. ' + pupFromName() + ' · ' + t + ' · 눌러서 고치기'
+      : '강아지 편지 · 편지 쓰기');
     /* 한 줄이 바뀌면 말풍선이 살짝 톡 튀어 오릅니다 (누가 새로 남긴 걸 알아채기 쉽게) */
     if (t !== lastPupShown) {
       lastPupShown = t;
@@ -996,11 +1168,27 @@
     }
   }
 
+  function pupLineOf(found) {
+    if (!found || !found.text) return null;
+    return {
+      text: String(found.text),
+      by: found.by || null,
+      by_name: found.by_name || '',
+      at: found.at || '',
+      targets: (found.targets === 'all' || Array.isArray(found.targets)) ? found.targets : 'all',
+      target_names: Array.isArray(found.target_names) ? found.target_names.filter(Boolean) : []
+    };
+  }
+
   /* ---- 읽기: 서버(house_notices) → 없으면 이 기기 ---- */
   async function loadPup() {
     if (!house) return;
     var hid = house.id;
-    if (!sb) { pupLine = readLocalPup(); renderPup(); return; }
+    if (!sb) {
+      pupLine = pupLineOf(readLocalPup());
+      renderPup();
+      return;
+    }
     var res = null;
     try {
       res = await sb.from('house_notices')
@@ -1014,11 +1202,10 @@
     if (emsg) {
       if (/house_notices|PGRST205|schema cache|does not exist|relation/i.test(emsg)) {
         pupReady = false;
-        var lc = readLocalPup();
-        pupLine = lc ? { text: lc.text, by: lc.by || null, by_name: lc.by_name || '', at: lc.at || '' } : null;
+        pupLine = pupLineOf(readLocalPup());
         renderPup();
       }
-      return;   /* 네트워크 등 — 지금 보이는 한 줄을 그대로 둡니다 */
+      return;   /* 네트워크 등 — 지금 보이는 편지를 그대로 둡니다 */
     }
 
     pupReady = true;
@@ -1028,20 +1215,35 @@
     for (var i = 0; i < pupLines.length; i++) {
       if (pupLines[i] && pupLines[i].kind === 'pup_line') { found = pupLines[i]; break; }
     }
-    pupLine = (found && found.text) ? { text: String(found.text), by: found.by || null, by_name: found.by_name || '', at: found.at || '' } : null;
+    pupLine = pupLineOf(found);
+
+    var at = pupLine ? String(pupLine.at || '') : '';
+    var fresh = !!pupLine && pupForMe() && pupIsUnread() && at && at !== pupSeenAt;
     renderPup();
+    /* 새 편지는 말풍선 NEW + 위쪽 안내 토스트 (이미 보던 화면에서 바뀐 경우만) */
+    if (fresh && pupSeenSome) {
+      pupSeenAt = at;
+      var cut = String(pupLine.text || '').slice(0, 24);
+      showToast('💌 새 편지 · To. ' + pupToLabel() + ' · From. ' + pupFromName() + (cut ? ' · ' + cut : ''));
+    }
+    if (pupLine) pupSeenSome = true;
   }
 
   /* ---- 저장: 다른 줄은 그대로 두고 pup_line 한 줄만 갈아 끼웁니다 ---- */
-  async function savePup(text) {
+  async function savePup(text, targets, targetNames) {
     if (!house) return 'error';
     var at = new Date().toISOString();
     var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
-    var line = text ? { kind: 'pup_line', text: text, by: user ? user.id : null, by_name: byName, at: at } : null;
+    var t = (targets === 'all' || !targets) ? 'all' : targets.slice();
+    var tn = (t === 'all') ? [] : (targetNames || []).slice();
+    var line = text ? {
+      kind: 'pup_line', text: text, by: user ? user.id : null, by_name: byName, at: at,
+      targets: t, target_names: tn
+    } : null;
 
     function applyLocal() {
-      pupLine = line ? { text: text, by: line.by, by_name: byName, at: at } : null;
-      try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine || { text: '' })); } catch (e) {}
+      pupLine = line ? pupLineOf(line) : null;
+      try { localStorage.setItem(pupStoreKey(), JSON.stringify(line || { text: '' })); } catch (e) {}
       renderPup();
     }
 
@@ -1067,8 +1269,8 @@
       if (res && res.error) throw res.error;
       pupReady = true;
       pupLines = next;
-      pupLine = line ? { text: text, by: line.by, by_name: byName, at: at } : null;
-      try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine || { text: '' })); } catch (e) {}
+      pupLine = line ? pupLineOf(line) : null;
+      try { localStorage.setItem(pupStoreKey(), JSON.stringify(line || { text: '' })); } catch (e) {}
       renderPup();
       return 'saved';
     } catch (e) {
@@ -1082,6 +1284,70 @@
     }
   }
 
+  /* ---- 받는 사람 고르기 (To. 우리가족 / To. 엄마 …) ---- */
+  function pupMemberName(id) {
+    for (var i = 0; i < members.length; i++) {
+      if (members[i].user_id === id) return cleanName(members[i].display_name) || '가족';
+    }
+    return '가족';
+  }
+  function pupPicks() {
+    return Object.keys(pupPick).filter(function (id) { return pupPick[id]; });
+  }
+  /* 가족 중 나를 뺀 사람들 — 편지는 나에게 보낼 수 없어요 */
+  function pupOthers() {
+    return members.filter(function (m) { return !user || m.user_id !== user.id; });
+  }
+  function buildPupFam() {
+    var box = $('#pupFam');
+    if (!box) return;
+    var allOn = pupTo === 'all';
+    var html = '<button type="button" class="pupfam-chip' + (allOn ? ' on' : '') + '"'
+      + ' data-to="all" aria-pressed="' + (allOn ? 'true' : 'false') + '" aria-label="받는 사람 모두 — 우리 가족">'
+      + '<i class="pupto">To.</i><i class="pupava pupava-all" aria-hidden="true">🏠</i><span>우리가족</span>'
+      + '<i class="pupchk" aria-hidden="true">✓</i></button>';
+    var others = pupOthers();
+    others.forEach(function (m) {
+      var id = m.user_id, on = !!pupPick[id];
+      var c = (typeof m.color_index === 'number' && m.color_index >= 0) ? (m.color_index % MEMBER_COLORS) : 0;
+      var nm = cleanName(m.display_name) || '가족';
+      html += '<button type="button" class="pupfam-chip' + (on ? ' on' : '') + '"'
+        + ' data-who="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="받는 사람 To. ' + esc(nm) + '">'
+        + '<i class="pupto">To.</i>'
+        + '<i class="pupava mc' + c + '" aria-hidden="true">' + esc(initialOf(nm)) + '</i>'
+        + '<span>' + esc(nm) + '</span>'
+        + '<i class="pupchk" aria-hidden="true">✓</i></button>';
+    });
+    if (!others.length) {
+      html += '<span class="pupfam-none">아직 나 말고는 가족이 없어요</span>';
+    }
+    box.innerHTML = html;
+  }
+  function paintPupWho() {
+    /* 받는 사람은 칩 자체가 보여 줍니다 (고른 칩에 ✓) — 따로 요약 줄을 두지 않아요 */
+  }
+  function pupToLabelFromPick() {
+    var ids = pupPicks();
+    if (!ids.length) return '우리가족';
+    var names = ids.map(pupMemberName);
+    return names.length <= 2 ? names.join(', ') : (names[0] + ' 외 ' + (names.length - 1) + '명');
+  }
+  function togglePupWho(el) {
+    if (!el) return;
+    if (el.getAttribute('data-to') === 'all') {
+      pupTo = 'all';
+      pupPick = {};
+    } else {
+      var id = el.getAttribute('data-who');
+      if (!id) return;
+      if (pupTo === 'all') { pupTo = 'pick'; pupPick = {}; }       /* 모두에서 하나를 누르면 그 사람부터 */
+      if (pupPick[id]) delete pupPick[id]; else pupPick[id] = true;
+      if (!pupPicks().length) { pupTo = 'all'; pupPick = {}; }     /* 다 풀면 다시 우리가족 */
+    }
+    buildPupFam();
+    paintPupWho();
+  }
+
   /* ---- 시트 ---- */
   function paintPupSheet() {
     var inp = $('#pupInput'), cnt = $('#pupCount'), del = $('#pupClear'), note = $('#pupLocalNote');
@@ -1090,6 +1356,19 @@
     if (cnt) cnt.textContent = String(inp.value.length);
     if (del) del.hidden = !pupTxt();
     if (note) note.hidden = pupReady;
+    var from = $('#pupFromName');
+    if (from) from.textContent = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    /* 지금 편지의 받는 사람을 그대로 보여 주고, 고칠 수 있게 */
+    var t = pupTargets();
+    pupTo = 'all';
+    pupPick = {};
+    if (t !== 'all') {
+      pupTo = 'pick';
+      t.forEach(function (id) { if (!user || id !== user.id) pupPick[id] = true; });
+      if (!pupPicks().length) pupTo = 'all';
+    }
+    buildPupFam();
+    paintPupWho();
   }
 
   function openPupSheet() {
@@ -1098,6 +1377,7 @@
     paintPupSheet();
     openSheetEl($('#pupWrap'));
     pupKeyboardFit();
+    markPupRead();     /* 열어 봤으니 내게 온 새 편지는 읽음 */
     setTimeout(function () {
       var inp = $('#pupInput');
       if (!inp) return;
@@ -1131,17 +1411,48 @@
     }
   }
 
+  /* 편지를 남기면 받는 가족 폰으로 알림 (안드로이드 설치 앱 + Edge Function send-quest-push).
+     웹에서는 함수 호출만 하고, 토큰이 없으면 서버가 조용히 넘어갑니다. */
+  function sendPupPush() {
+    if (!sb || !house || !user || !pupLine || !pupLine.text) return;
+    var t = pupTargets();
+    var to = (t === 'all') ? 'all' : t.filter(function (id) { return id !== user.id; });
+    if (Array.isArray(to) && !to.length) return;
+    try {
+      var req = sb.functions.invoke('send-quest-push', {
+        body: {
+          house_id: house.id,
+          kind: 'pup_line',
+          target_user_ids: to,
+          notice_at: pupLine.at,
+          from_name: pupFromName(),
+          text: String(pupLine.text).slice(0, 60)
+        }
+      });
+      if (req && req.catch) req.catch(function () { /* 알림은 없어도 편지는 남습니다 */ });
+    } catch (e) { /* 알림은 없어도 편지는 남습니다 */ }
+  }
+
   async function submitPup() {
     var inp = $('#pupInput');
     var v = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim().slice(0, PUP_MAX);
-    if (!v) { showToast('모두에게 남길 한마디를 적어 주세요'); if (inp) inp.focus(); return; }
+    if (!v) { showToast('편지 내용을 적어 주세요'); if (inp) inp.focus(); return; }
+    var targets = 'all', names = [];
+    if (pupTo === 'pick') {
+      var ids = pupPicks();
+      if (!ids.length) { showToast('받는 가족을 한 명 이상 골라 주세요'); return; }
+      targets = ids;
+      names = ids.map(pupMemberName);
+    }
     var saveBtn = $('#pupSave');
     if (saveBtn) saveBtn.disabled = true;
     try {
-      var st = await savePup(v);
-      if (st === 'error') { showToast('한마디를 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
+      var st = await savePup(v, targets, names);
+      if (st === 'error') { showToast('편지를 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
+      if (st === 'saved') sendPupPush();
       closePupSheet();
-      showToast(st === 'local' ? '이 기기에 한마디를 남겼어요' : '모두에게 한마디를 남겼어요 🐾');
+      var who = (targets === 'all') ? '우리 가족 모두' : (names.join(', ') + '님');
+      showToast(st === 'local' ? '이 기기에 편지를 남겼어요' : (who + '에게 편지를 보냈어요 💌'));
     } finally {
       if (saveBtn) saveBtn.disabled = false;
     }
@@ -1154,7 +1465,7 @@
       var st = await savePup('');
       if (st === 'error') { showToast('지우지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
       closePupSheet();
-      showToast('말풍선을 비웠어요');
+      showToast('편지를 비웠어요');
     } finally {
       if (del) del.disabled = false;
     }
@@ -3822,6 +4133,14 @@
     if (pupForm) pupForm.addEventListener('submit', function (e) { e.preventDefault(); submitPup(); });
     var pupClearBtn = $('#pupClear');
     if (pupClearBtn) pupClearBtn.addEventListener('click', function () { clearPup(); });
+    /* 받는 사람 — To. 우리가족 / To. 엄마 … 누를 때마다 켜고 끄기 (여러 명 가능) */
+    var pupFamEl = $('#pupFam');
+    if (pupFamEl) {
+      pupFamEl.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-to],[data-who]');
+        if (b) togglePupWho(b);
+      });
+    }
     var pupInp = $('#pupInput');
     if (pupInp) {
       /* 키보드가 올라오면 시트를 그만큼 위로 */
