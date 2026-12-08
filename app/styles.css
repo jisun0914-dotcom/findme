@@ -307,7 +307,8 @@ section.panel{margin-top:18px;min-width:0}
 .actrow .addfab:active,
 .actrow .fabmic:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .actrow .fabmic:active{background:var(--mint-deep)}
-/* 아이콘 자리(상자)와 세로 정렬도 두 버튼이 똑같이 — 이모지가 서로 다른 그림이라도 같은 칸에 같은 높이로 놓입니다 */
+/* 아이콘 자리(상자)와 세로 정렬도 두 버튼이 똑같이 — 이모지가 서로 다른 그림이라도 같은 칸에 같은 높이로 놓입니다
+   (카메라 이모지는 같은 크기에서도 마이크보다 훨씬 크게 그려져, 눈에 보이는 크기를 맞추려고 16px·마이크 18px) */
 .actrow .cam-ico,
 .actrow .fm-ico{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:22px;height:18px;line-height:1;margin:0}
 .actrow .addfab .cam-ico{font-size:16px}
