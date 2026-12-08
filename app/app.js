@@ -106,7 +106,7 @@
      · 편지를 남기면 Edge Function send-quest-push 가 받는 가족 폰에
        `[찾아줘 💌] From. 지선` / 편지 내용 알림을 보냅니다.
      · 앱이 켜져 있을 때 알림이 오면 토스트로 보여 주고 편지·물건을 새로 받습니다. */
-  var PUSH_CHANNEL = 'findme_notice';
+  var PUSH_CHANNEL = 'findme_quest';
   var pushToken = '';        /* 이 기기의 FCM 토큰 */
   var pushStarted = false;   /* 리스너를 한 번만 붙이기 */
   var pushSaving = false;
