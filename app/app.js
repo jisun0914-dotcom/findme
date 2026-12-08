@@ -2438,26 +2438,45 @@
   }
 
   function clearPhotoInputs() {
-    var g = $('#fPhoto'), c = $('#fPhotoCam');
-    if (g) g.value = '';
-    if (c) c.value = '';
+    ['fPhoto', 'fPhotoCam', 'fabCam'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { try { el.value = ''; } catch (e) {} }
+    });
   }
 
-  /* 사진 선택(앨범) · AI 촬영(카메라) — 두 버튼 모두 같은 업로드 · AI 인식 흐름 */
-  function handlePhotoPick(input) {
+  /* 상단 '📸 AI 촬영 등록'은 시트를 거치지 않고, 누른 클릭 이벤트 안에서 곧바로 카메라를 엽니다.
+     (카메라는 사용자 동작 안에서만 열리므로 여기서 동기적으로 바로 호출해야 합니다.) */
+  var fabShot = false;
+  function startAiShot() {
+    var cam = document.getElementById('fabCam');
+    if (!cam) { openSheetNew(selected); return; }
+    fabShot = true;
+    try { cam.value = ''; } catch (e) {}
+    cam.click();
+  }
+
+  /* 사진 선택(앨범) · AI 촬영(카메라) — 두 버튼 모두 같은 업로드 · AI 인식 흐름
+     fromFab: 상단 '📸 AI 촬영 등록'에서 연 카메라 — 시트 없이 촬영부터 시작했으므로
+     찍은 사진이 준비되면 시트를 열고, AI가 읽은 첫 후보를 자동으로 채웁니다. */
+  function handlePhotoPick(input, fromFab) {
     var f = input.files && input.files[0];
-    if (!f) return;
+    if (!f) return; /* 촬영·선택을 취소하면 조용히 돌아옵니다 */
     if (!/^image\//.test(f.type)) { showToast('사진 파일만 넣을 수 있어요'); return; }
-    var other = document.getElementById(input.id === 'fPhotoCam' ? 'fPhoto' : 'fPhotoCam');
-    if (other) { try { other.value = ''; } catch (e) {} }
+    ['fPhoto', 'fPhotoCam', 'fabCam'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el !== input) { try { el.value = ''; } catch (e) {} }
+    });
     showToast('사진 줄이는 중…');
     compressImage(f, 1280, function (dataUrl) {
       if (!dataUrl) { showToast('사진을 읽지 못했어요. 다른 사진으로 해보세요.'); return; }
+      if (!sheetOpen) openSheetNew(selected);
       photoLocal = dataUrl;
       photoRemoved = false;
       setPhotoPreview();
       showToast('사진 넣었어요');
-      runAi(f);
+      runAi(f).then(function (list) {
+        if (fromFab && list && list.length) applyAiCandidate(list[0]);
+      });
     });
   }
 
@@ -2504,6 +2523,7 @@
 
   function openSheetNew(roomId, prefill) {
     editGroup = null;
+    fabShot = false;
     pickRoom = roomId || selected || (rooms[0] || {}).id || '';
     $('#sheetTitle').textContent = '새 물건 등록';
     $('#fName').value = prefill || '';
@@ -2526,6 +2546,7 @@
 
   function openSheetEdit(group) {
     editGroup = group;
+    fabShot = false;
     var first = group.items[0] || {};
     pickRoom = group.room_id;
     $('#sheetTitle').textContent = '물건 수정';
@@ -2778,6 +2799,7 @@
         + '</b></button>';
     }).join('');
     aiCandidateCache = guesses.slice(0, 3);
+    return aiCandidateCache;
   }
 
   var aiCandidateCache = [];
@@ -4021,7 +4043,7 @@
     bindDragAndDrop();
 
     var fab = $('#fab');
-    if (fab) fab.addEventListener('click', function () { openSheetNew(selected); });
+    if (fab) fab.addEventListener('click', function () { startAiShot(); });
     /* 마당 멍멍이 말풍선 — 누르면 한 줄 쓰기 */
     var pupBtn = $('#pupNote');
     if (pupBtn) {
@@ -4080,9 +4102,20 @@
 
     ['fPhoto', 'fPhotoCam'].forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) el.addEventListener('change', function () { handlePhotoPick(el); });
+      if (el) el.addEventListener('change', function () {
+        var fromFab = id === 'fPhotoCam' && fabShot;
+        fabShot = false;
+        handlePhotoPick(el, fromFab);
+      });
       var lab = document.querySelector('label[for="' + id + '"]');
       if (lab && el) lab.addEventListener('click', function (e) { if (e.target.closest('a')) return; e.preventDefault(); el.click(); });
+    });
+    /* 상단 '📸 AI 촬영 등록' 카메라 입력 */
+    var fabCam = document.getElementById('fabCam');
+    if (fabCam) fabCam.addEventListener('change', function () {
+      var fromFab = fabShot;
+      fabShot = false;
+      handlePhotoPick(fabCam, fromFab);
     });
     $('#photoDel').addEventListener('click', function () {
       photoLocal = '';

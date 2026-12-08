@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261208-15" />
+<link rel="stylesheet" href="styles.css?v=20261208-16" />
 <meta name="description" content="엄마, ○○ 어딨어? 나 좀 그만 찾고, 찾아줘로! 사진 AI 자동완성·말로 등록·카톡 공유까지." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -191,14 +191,18 @@
   </header>
 
   <div class="actrow">
-    <button type="button" class="addfab" id="fab" aria-label="물건 등록">
-      <span class="plus" aria-hidden="true">＋</span> 물건 등록
+    <button type="button" class="addfab" id="fab" aria-label="AI 촬영으로 물건 등록 · 누르면 카메라가 바로 열려요" title="찍으면 AI가 물건과 자리를 읽어 드려요">
+      <span class="cam-ico" aria-hidden="true">📸</span>
+      <span class="af-lbl">AI 촬영 등록</span>
     </button>
     <button type="button" class="fabmic" id="fabMic" aria-label="말로 찾아줘 · 말로 물건 등록·찾기·옮기기" title="말로 등록·찾기·옮기기">
       <span class="fm-ico" aria-hidden="true">🎤</span>
       <span class="fm-lbl">말로 찾아줘</span>
     </button>
   </div>
+  <!-- 상단 '📸 AI 촬영 등록' 전용 카메라 입력 — 시트 밖에 두어 시트를 열기 전에도 카메라가 바로 열립니다 -->
+  <input id="fabCam" type="file" accept="image/*" capture="environment" aria-hidden="true" tabindex="-1"
+         style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none" />
   <div class="vbar" id="vSearchBar" hidden role="status" aria-live="polite">
     <i class="vdot" aria-hidden="true"></i>
     <span class="vtext" id="vSearchText">듣고 있어요…</span>
@@ -494,6 +498,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261208-15"></script>
+<script src="app.js?v=20261208-16"></script>
 </body>
 </html>
