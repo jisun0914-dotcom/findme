@@ -3406,7 +3406,7 @@
     '듣고 있어요… “여권 어디 있어?”',
     '듣고 있어요… “안방 서랍에 여권 등록해줘”'
   ];
-  var VOICE_HINT_GAP = 2500;
+  var VOICE_HINT_GAP = 1500;
   var VOICE_HINT_ADD = VOICE_HINTS[1];    /* 등록 시트의 #vAddBar 는 한 문장 고정 */
 
   /* 예시 로테이션 타이머 — 핸들은 voice.rot 하나뿐입니다.
