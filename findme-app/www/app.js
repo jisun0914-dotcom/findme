@@ -3398,14 +3398,36 @@
   }
 
   /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
-  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, native: false, sub: null };
+  var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, rot: 0, native: false, sub: null };
 
-  /* 듣는 중 안내 — 한 줄에 예시 하나만 (폰 폭에서 잘리지 않도록) */
-  var VOICE_HINT = {
-    search: '듣고 있어요… “여권 어디 있어?”',
-    add: '듣고 있어요… “안방 서랍에 여권 등록해줘”'
-  };
-  function voiceHintText(mode) { return VOICE_HINT[mode] || '듣고 있어요…'; }
+  /* 듣는 중 안내 — 큰 마이크 바 하나가 찾기와 등록을 모두 하므로 두 예시를 번갈아 보여 줍니다.
+     문구는 폰 폭(390/360/345/320)에서 잘리지 않도록 styles.css 의 좁은 화면 규칙과 함께 맞춰 둡니다. */
+  var VOICE_HINTS = [
+    '듣고 있어요… “여권 어디 있어?”',
+    '듣고 있어요… “안방 서랍에 여권 등록해줘”'
+  ];
+  var VOICE_HINT_GAP = 2500;
+  var VOICE_HINT_ADD = VOICE_HINTS[1];    /* 등록 시트의 #vAddBar 는 한 문장 고정 */
+
+  /* 예시 로테이션 타이머 — 핸들은 voice.rot 하나뿐입니다.
+     만드는 곳은 voiceHintStart(), 지우는 곳은 voiceHintStop() 한 곳이며,
+     시작할 때 먼저 stop 해서 중복 타이머가 생기지 않게 합니다. */
+  function voiceHintStop() {
+    if (voice.rot) { clearInterval(voice.rot); voice.rot = 0; }
+  }
+  function voiceHintStart(panel, mode) {
+    voiceHintStop();
+    if (!panel || !panel.text) return;
+    if (mode !== 'search') { panel.text.textContent = VOICE_HINT_ADD; return; }
+    var ix = 0;
+    panel.text.textContent = VOICE_HINTS[0];      /* 바가 열리면 첫 문구부터 */
+    voice.rot = setInterval(function () {
+      /* 결과가 들어왔거나 바가 닫혔으면 예시로 돌아가지 않고 스스로 멈춥니다 */
+      if (!voice.mode || voice.final || voice.interim) { voiceHintStop(); return; }
+      ix = (ix + 1) % VOICE_HINTS.length;
+      panel.text.textContent = VOICE_HINTS[ix];
+    }, VOICE_HINT_GAP);
+  }
 
   function voicePanel(mode) {
     if (mode === 'search') return { btn: $('#fabMic'), bar: $('#vSearchBar'), text: $('#vSearchText') };
@@ -3415,6 +3437,7 @@
 
   function voiceUiReset() {
     if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
+    voiceHintStop();                       /* 바가 닫히는 모든 경로가 여기를 지나갑니다 */
     if (voice.sub && voice.sub.remove) { try { voice.sub.remove(); } catch (e) {} }
     voice.sub = null;
     voice.rec = null; voice.mode = ''; voice.final = ''; voice.interim = ''; voice.err = ''; voice.native = false;
@@ -3462,7 +3485,7 @@
     var panel = voicePanel(mode);
     if (panel.btn) panel.btn.classList.add('on');
     if (panel.bar) panel.bar.hidden = false;
-    if (panel.text) panel.text.textContent = voiceHintText(mode);
+    voiceHintStart(panel, mode);
     if (mode === 'search') {
       var qEl = $('#q');
       if (qEl) qEl.blur();
@@ -3477,6 +3500,7 @@
           var t = (d && d.text) || '';
           if (!t || voice.mode !== mode) return;
           voice.interim = t;
+          voiceHintStop();                 /* 실제로 알아들은 말이 오면 예시 로테이션은 끝 */
           if (panel.text) panel.text.textContent = t;
         });
       }
@@ -3543,7 +3567,7 @@
     var panel = voicePanel(mode);
     if (panel.btn) panel.btn.classList.add('on');
     if (panel.bar) panel.bar.hidden = false;
-    if (panel.text) panel.text.textContent = voiceHintText(mode);
+    voiceHintStart(panel, mode);
     if (mode === 'search') {
       var qEl = $('#q');
       if (qEl) qEl.blur();
@@ -3560,11 +3584,15 @@
       if (fin) voice.final = (voice.final + ' ' + fin).trim();
       voice.interim = itr;
       var live = (voice.final + ' ' + itr).trim();
-      if (live && panel.text) panel.text.textContent = live;
+      if (live) {                       /* 첫 결과가 오는 순간 예시 로테이션을 멈춥니다 */
+        voiceHintStop();
+        if (panel.text) panel.text.textContent = live;
+      }
       if (voice.timer) { clearTimeout(voice.timer); voice.timer = 0; }
     };
     rec.onerror = function (ev) {
       voice.err = (ev && (ev.error || ev.message)) || 'error';
+      voiceHintStop();                  /* 오류로 끝나는 경우에도 예시가 계속 돌지 않게 */
     };
     rec.onend = function () {
       if (voice.mode !== mode) return;
