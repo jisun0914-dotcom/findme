@@ -3328,7 +3328,7 @@
     var s = String(raw || '').replace(/[?!.,~…"'“”‘’·、]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!s) return out;
     s = s.replace(/^(?:자|좀|저기|음|어|그|이제|일단)\s+/, '');
-    s = s.replace(/(?:등록해\s*줘|등록해줘|등록할게|등록|추가해\s*줘|추가해줘|추가할게|추가|기록해\s*줘|기록해줘|저장해\s*줘|저장해줘|알려줄게|말할게|말해줄게)\s*$/, '').trim();
+    s = s.replace(/(?:넣어\s*줘|넣어\s*둬|놔\s*줘|놔\s*둬|넣어줘|넣어둬|놔줘|놔둬|넣어|놔|등록해\s*줘|등록해줘|등록할게|등록|추가해\s*줘|추가해줘|추가할게|추가|기록해\s*줘|기록해줘|저장해\s*줘|저장해줘|알려줄게|말할게|말해줄게)\s*$/, '').trim();
     s = stripActionTail(s);
     var prev;
     do { prev = s; s = stripActionTail(s.replace(VOICE_VERB, '').trim()); } while (s !== prev);
@@ -3400,6 +3400,13 @@
   /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
   var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, native: false, sub: null };
 
+  /* 듣는 중 안내 — 한 줄에 예시 하나만 (폰 폭에서 잘리지 않도록) */
+  var VOICE_HINT = {
+    search: '듣고 있어요… “여권 어디 있어?”',
+    add: '듣고 있어요… “안방 서랍에 여권 등록해줘”'
+  };
+  function voiceHintText(mode) { return VOICE_HINT[mode] || '듣고 있어요…'; }
+
   function voicePanel(mode) {
     if (mode === 'search') return { btn: $('#fabMic'), bar: $('#vSearchBar'), text: $('#vSearchText') };
     if (mode === 'add') return { btn: $('#voiceAdd'), bar: $('#vAddBar'), text: $('#vAddText') };
@@ -3455,12 +3462,11 @@
     var panel = voicePanel(mode);
     if (panel.btn) panel.btn.classList.add('on');
     if (panel.bar) panel.bar.hidden = false;
-    if (panel.text) panel.text.textContent = '듣고 있어요…';
+    if (panel.text) panel.text.textContent = voiceHintText(mode);
     if (mode === 'search') {
       var qEl = $('#q');
       if (qEl) qEl.blur();
       showAnswer('');
-      if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?” · “아이방 서랍에 연필깎이”';
     }
 
     /* 듣는 동안 알아들은 글자를 보여 줍니다 (있으면) */
@@ -3537,12 +3543,11 @@
     var panel = voicePanel(mode);
     if (panel.btn) panel.btn.classList.add('on');
     if (panel.bar) panel.bar.hidden = false;
-    if (panel.text) panel.text.textContent = '듣고 있어요…';
+    if (panel.text) panel.text.textContent = voiceHintText(mode);
     if (mode === 'search') {
       var qEl = $('#q');
       if (qEl) qEl.blur();
       showAnswer('');
-      if (panel.text) panel.text.textContent = '듣고 있어요… “여권 어디 있지?” · “아이방 서랍에 연필깎이”';
     }
 
     rec.onresult = function (ev) {
