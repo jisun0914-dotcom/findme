@@ -599,8 +599,8 @@ section.panel{margin-top:18px;min-width:0}
 .loaderr b{color:var(--accent-deep)}
 .loaderr button{margin-left:auto;flex:0 0 auto;color:var(--accent-deep);font-weight:800;font-size:12px}
 @media (prefers-color-scheme: dark){
-  .gbtn,.btn,.btn.primary{color:#20130E}
-  .gbtn{background:var(--card)}
+  .gbtn,.btn{color:var(--ink);background:var(--card)}
+  .btn.primary,.btn.danger{color:#20130E}
 }
 
 /* 헤더의 우리 집 알약 — 이름이 길어도 아바타와 겹치지 않게 */
