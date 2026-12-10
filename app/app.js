@@ -1093,7 +1093,7 @@
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
   var PUP_DEFAULT = '아이에게 한 줄 남겨 보세요';
-  var PUP_LINES_MAX = 4;   /* 편지 줄 수 — 네 줄까지 (말풍선에서도 잘리지 않게) */
+  var PUP_LINES_MAX = 5;   /* 편지 줄 수 — 다섯 줄까지 (말풍선에서도 잘리지 않게) */
   var PUP_LINE_MAX = 32;   /* 한 줄 글자 수 */
   var pupNew = false;       /* 내게 온 새 편지 (아직 안 읽음) */
   var pupSeenAt = '';       /* 새 편지 토스트를 이미 띄운 at */
@@ -1485,7 +1485,7 @@
 
   /* ---- 시트: 한 줄씩 입력칸 + + 줄 추가 ---- */
   var pupFocusIdx = 0;        /* 마지막으로 커시가 있던 줄 — 물건 넣기 칩이 여기에 들어갑니다 */
-  var PUP_LINE_EX = ['찾아서 도서관으로 와 ♡', '가방에 꼭 챙기기', '숙제 다 하고 놀기', '오늘도 사랑해 ♡'];
+  var PUP_LINE_EX = ['찾아서 도서관으로 와 ♡', '가방에 꼭 챙기기', '숙제 다 하고 놀기', '물병도 잊지 말기 ♡', '오늘도 사랑해 ♡'];
 
   function pupExHtml(i) {
     if (!i) return '예) <span class="pchip-ex">학습만화책</span> ' + esc(PUP_LINE_EX[0]);
