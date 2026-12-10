@@ -1038,7 +1038,7 @@
          · targets       — 'all' 이면 우리 가족 모두, 아니면 user_id 배열(골라서 보낸 가족)
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
-  var PUP_DEFAULT = '가족에게 한 줄 남겨 보세요';
+  var PUP_DEFAULT = '아이에게 한 줄 남겨 보세요';
   var PUP_MAX = 40;
   var pupNew = false;       /* 내게 온 새 편지 (아직 안 읽음) */
   var pupSeenAt = '';       /* 새 편지 토스트를 이미 띄운 at */
