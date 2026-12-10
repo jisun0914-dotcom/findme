@@ -893,12 +893,29 @@
   var ROOF_DY=EAVE_Y-ROOF_K*ROOF_Y0;   /* 7.2 — 처마 아래(y=112)를 y=80 으로 올리는 이동값 */
   var ROOF_XF='translate(0,'+ROOF_DY.toFixed(2)+') scale(1,'+ROOF_K+')';
   /* 지붕 위 하늘 여백 — 새(#pupNote) 말풍선이 들어가는 자리.
-     viewBox 위쪽으로 SKY_H 만큼 하늘을 더 두고, 새는 그 하늘 왼쪽, 말풍선은 오른쪽에 놓습니다.
-     (지붕·굴뚝·구름 그림 좌표는 그대로라 처마 위치와 벽 연결은 예전과 같습니다) */
-  var SKY_H=88, TOP_VB_H=106+SKY_H;
-  /* 새 말풍선은 styles.css 의 .pupnote 가 잡습니다 —
-     왼쪽 26%(x=88.4), 오른쪽 6.2%(x=316), 아래 변 56.7%(y=-4 · 지붕 꼭대기 13.05 위로 17).
-     두 줄 + From. 이 되어도 아래 변이 고정이라 새 쪽 생각 점과 어긋나지 않습니다. */
+     viewBox 위쪽으로 SKY_H 만큼 하늘을 더 두고, 새는 왼쪽 지붕 경사 위, 말풍선은 그 위 하늘에 놓습니다.
+     (지붕·굴뚝·구름 그림 좌표는 그대로라 처마 위치와 벽 연결은 예전과 같습니다)
+     하늘은 '두 줄 + From.' 말풍선이 다 들어가는 만큼만 — 폭마다 다시 잡습니다 (skyHeight). */
+  var SKY_H = 0, TOP_VB_H = 0;
+  /* 말풍선 아래 변은 지붕 꼭대기 위 PUP_LIFT 만큼 띄워 고정 — 줄 수가 늘어도
+     아래 변이 그대로라 새 쪽 생각 점과 어긋나지 않고, 위로만 자랍니다. */
+  var PUP_LIFT = 14;
+  /* 폭별 하늘 높이(단위) — 좁은 폰은 글씨가 그대로라 말풍선이 상대적으로 커서 하늘이 더 필요합니다.
+     (390: 두 줄+From.=47 · 360: 49 · 320: 74) */
+  function skyHeight(){
+    var w = window.innerWidth || 390;
+    if (w <= 345) return 96;
+    if (w <= 380) return 74;
+    return 72;
+  }
+  /* 지붕 위 실제 경사선 — 처마 (8,80) → 꼭대기 (170,13.05). 새의 발이 이 선에 닿습니다. */
+  var ROOF_EAVE_PT = { x: 8, y: 112 * ROOF_K + ROOF_DY };
+  var ROOF_APEX_PT = { x: 170, y: 9 * ROOF_K + ROOF_DY };
+  var ROOF_SLOPE = (ROOF_APEX_PT.y - ROOF_EAVE_PT.y) / (ROOF_APEX_PT.x - ROOF_EAVE_PT.x);
+  function roofLineY(x){ return ROOF_EAVE_PT.y + ROOF_SLOPE * (x - ROOF_EAVE_PT.x); }
+  /* 새는 왼쪽 경사 위, 꼭대기에서 조금 내려온 자리에 앉습니다 (단위는 viewBox) */
+  var BIRD_X = 118, BIRD_SC = 1;
+  function birdFeetY(){ return roofLineY(BIRD_X); }
   function cloudPuff(x,y,sc){
     return '<g class="cloud" transform="translate('+x+','+y+') scale('+sc+')">'
       +'<ellipse cx="0" cy="0" rx="17" ry="8.5"/><ellipse cx="13" cy="4" rx="12" ry="6.5"/>'
@@ -936,32 +953,35 @@
       +'<g transform="translate(4,-33)"><g class="pup-heart"><path d="M0 .4C-.9 -1.7 -3.7 -1.9 -3.7 .3c0 1.9 2.5 3.3 3.7 4.4C1.2 3.6 3.7 2.2 3.7 .3 3.7 -1.9 .9 -1.7 0 .4Z" fill="var(--accent)"/></g></g>'
       +'</g>';
   }
-  /* 왼쪽 하늘을 포르르 날아가는 참새 — 날개를 펼치고 살짝 날갯짓합니다.
-     (x,y)는 몸통 가운데, 오른쪽(집 쪽)을 보고 날아가요. */
-  function sparrowArt(x,y,s){
+  /* 왼쪽 지붕 경사면에 앉은 참새 — 날개를 접고, 두 발을 경사선에 딛고, 부리는 오른쪽(말풍선 쪽)을 봅니다.
+     (0,0)은 두 발 사이의 지붕 위 점이라, 부르는 쪽에서 새의 발자리를 정하면 그대로 앉습니다. */
+  function sparrowPerchArt(x,y,s){
     s = s || 1;
-    return '<g class="sparrow" transform="translate('+x+','+y+') scale('+s+')">'
-      +'<g class="spar-bob">'
-        /* 먼 쪽 날개 — 몸 뒤에서 살짝 */
-        +'<path class="spar-wing far" d="M-2.6 -3.6C-5 -8 -8.2 -11.6 -11.4 -13.8C-13 -15 -14.2 -13.4 -12.8 -11.8C-9.8 -8 -6.6 -4.8 -3.4 -2.2Z"/>'
-        /* 꼬리 — 뒤로 길게 */
-        +'<path class="spar-tail" d="M-7 -2.4C-11 -4 -14.4 -6.2 -17.2 -8.8C-14 -7.6 -10.8 -6.4 -8 -5C-7.4 -4.2 -7 -3.4 -7 -2.4Z"/>'
-        +'<path class="spar-tail2" d="M-7 -0.8C-10.6 -1.8 -13.8 -3.2 -16.4 -5C-13.4 -4.2 -10.4 -3.4 -7.8 -2.8Z"/>'
-        /* 몸통 */
-        +'<ellipse class="spar-body" cx="0" cy="0" rx="9.6" ry="7.2" transform="rotate(-14)"/>'
-        /* 배 — 크림색 */
-        +'<path class="spar-belly" d="M-6 1C-5 -2.6 -1 -4.6 3.4 -4C5.6 -0.6 4.6 3 1.6 4.6C-1 5.8 -4.4 4.6 -6 1Z"/>'
-        /* 가까운 날개 — 위로 활짝 */
-        +'<path class="spar-wing" d="M-1 -5C0 -10 1.6 -15 4 -18.6C5.4 -20.8 8 -20.6 8.6 -18.4C9.4 -14 7 -8.4 3 -4.4C2 -3.4 0 -4 -1 -5Z"/>'
-        +'<path class="spar-feather" d="M2.6 -8C4.4 -10.6 5.8 -13.4 6.6 -16"/>'
-        /* 머리 · 갈색 이마 · 볼 · 부리 · 눈 */
-        +'<circle class="spar-body" cx="8.4" cy="-5.4" r="6.4"/>'
-        +'<ellipse class="spar-cap" cx="8.8" cy="-8.8" rx="5.4" ry="3"/>'
-        +'<circle class="spar-cheek" cx="6.2" cy="-2.8" r="2.1"/>'
-        +'<path class="spar-beak" d="M14.3 -6.5L19.4 -5.1L14.3 -3.4Z"/>'
-        +'<circle class="spar-ink" cx="10.4" cy="-7" r="1.9"/>'
-        +'<circle class="spar-glint" cx="9.8" cy="-7.8" r=".6"/>'
-      +'</g></g>';
+    return '<g class="sparrow perched" transform="translate('+x+','+y+') scale('+s+')">'
+      /* 지붕 위 옅은 그림자 — 경사선을 따라 */
+      +'<g transform="rotate(-22.4)"><ellipse class="spar-shadow" cx="-2.4" cy="2" rx="12.6" ry="2.6"/></g>'
+      /* 두 다리 — 왼발이 조금 아래(경사), 발가락은 앞뒤로 */
+      +'<path class="spar-leg" d="M-2.4 -5.2L-2.9 .9M2.5 -5.4L3 -1.6"/>'
+      +'<path class="spar-leg" d="M-5.2 1.2h3.8M1.5 -1.9h3.8"/>'
+      /* 꼬리 — 경사를 따라 뒤(왼쪽 아래)로 */
+      +'<path class="spar-tail" d="M-7.4 -12C-12.2 -11.2 -16.4 -8.4 -19 -4.2C-15.2 -6 -11.4 -7.4 -7.8 -8Z"/>'
+      +'<path class="spar-tail2" d="M-7.2 -9.2C-10.8 -8.8 -14.2 -7.2 -16.8 -4.6C-13.4 -5.4 -10.4 -6 -7.6 -6.2Z"/>'
+      /* 몸통 */
+      +'<ellipse class="spar-body" cx="0" cy="-13" rx="9.4" ry="8.4" transform="rotate(-10)"/>'
+      /* 배 — 크림색 */
+      +'<path class="spar-belly" d="M-5.6 -9.4C-5.2 -13 -1.2 -15 3 -14.4C5 -11 4.4 -7.8 1.4 -6.4C-1 -5.2 -4.2 -6.2 -5.6 -9.4Z"/>'
+      /* 접은 날개 — 몸 옆에 포개 */
+      +'<path class="spar-wing fold" d="M-6.4 -16.2C-2 -19.8 4.4 -18.8 6.4 -14.8C7.8 -12 5.2 -9.2 1.6 -8.8C-2.2 -8.4 -7 -11.4 -6.4 -16.2Z"/>'
+      +'<path class="spar-feather" d="M-2.6 -15.8C-.4 -14 1.6 -12.2 3 -10.2"/>'
+      +'<path class="spar-feather" d="M-.4 -17.4C1.8 -15.6 3.4 -13.6 4.4 -11.4"/>'
+      /* 머리 · 갈색 이마 · 볼 · 부리 · 눈 */
+      +'<circle class="spar-body" cx="7.2" cy="-20.4" r="6.4"/>'
+      +'<ellipse class="spar-cap" cx="7.6" cy="-23.8" rx="5.4" ry="2.9"/>'
+      +'<circle class="spar-cheek" cx="4.8" cy="-17.2" r="2.05"/>'
+      +'<path class="spar-beak" d="M12.8 -21.4L18 -20L12.8 -18.4Z"/>'
+      +'<circle class="spar-ink" cx="9" cy="-22" r="1.85"/>'
+      +'<circle class="spar-glint" cx="8.5" cy="-22.8" r=".58"/>'
+      +'</g>';
   }
 
   /* 지도 위쪽 그림 — 하늘 구름·굴뚝 연기·기와지붕 (방 칸은 HTML 로 그립니다) */
@@ -1001,42 +1021,42 @@
     out.push('</g>');
     /* 처마 그늘 */
     out.push('<rect class="eaveshadow" x="26" y="'+(EAVE_Y+6.5)+'" width="288" height="8" rx="3"/>');
-    /* 지붕 위 왼쪽 하늘을 나는 참새 — 말풍선이 들어가도록 왼쪽으로 물렸습니다.
-       (x,y)는 몸통 가운데, 오른쪽(집 쪽)을 보고 날아가요. */
-    out.push(sparrowArt(46, -18, 1.05));
-    /* 생각 말풍선 점 — 새 부리에서 말풍선 왼쪽 아래로 톡톡 (작은 원 → 조금 큰 원) */
-    out.push('<g class="pup-dots"><circle cx="74" cy="-14" r="2.2"/><circle cx="81" cy="-5" r="3.2"/></g>');
+    /* 지붕 왼쪽 경사 위에 앉은 참새 — 두 발이 지붕 선에 닿습니다 */
+    out.push(sparrowPerchArt(BIRD_X, birdFeetY(), BIRD_SC));
+    /* 생각 말풍선 점 — 새 머리에서 말풍선 왼쪽 아래로 (자리는 layoutPupDots 가 잽니다) */
+    out.push('<g class="pup-dots"><circle r="2.2"/><circle r="3.1"/></g>');
     return out.join('');
   }
 
   /* 지도 아래쪽 그림 — 집 앞 잔디 마당 (벽 아래 g=10 에서 이어집니다)
-     말풍선이 지붕 위 하늘로 올라가서, 마당은 그만큼 슬림하게(150 → 124) 줄였습니다.
-     화분·매트·덤불은 벽 아래 그대로, 강아지는 그 자리에서 조금만 위로 올라앉았습니다. */
+     지붕 위 하늘을 쓰느라 마당은 차례로 슬림하게 줄였습니다 (150 → 124 → 78).
+     강아지·화분·매트·덤불은 하나도 자르지 않고, 강아지와 화분을 조금씩 작게 앉혀
+     세로 여백만 덜어 냈습니다 — 방 칸과 집 전체가 한 화면에 더 많이 들어옵니다. */
   function sceneYard(){
-    var out=[], g=10, H=124;
+    var out=[], g=10, H=78;
     out.push('<path class="grass" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+' L340 '+H+' L0 '+H+' Z"/>');
     out.push('<path class="grass-top" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+'"/>');
-    /* 집 앞 소품 — 관목·화분·현관 매트·돌 (벽 바로 아래 띠) */
-    out.push(bushPuff(26,g+15,1));
-    out.push(bushPuff(314,g+17,0.94));
-    out.push('<path class="leaf" d="M58 '+(g+22)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
-    out.push('<path class="leaf" d="M58 '+(g+21)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
-    out.push('<path class="leaf" d="M58 '+(g+21)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
-    out.push('<rect class="pot" x="47" y="'+(g+22)+'" width="22" height="4" rx="2"/>');
-    out.push('<path class="pot" d="M48 '+(g+25)+'h20l-3 10h-14z"/>');
-    out.push('<rect class="mat" x="150" y="'+(g+11)+'" width="52" height="12" rx="6"/>');
-    out.push('<path class="mat-line" d="M160 '+(g+15)+'h10M160 '+(g+19)+'h10"/>');
+    /* 집 앞 소품 — 관목·화분·현관 매트 (벽 아래 띠) */
+    out.push(bushPuff(26,g+20,1));
+    out.push(bushPuff(314,g+22,0.94));
+    out.push('<path class="leaf" d="M116 '+(g+22)+'c0 -8 -3 -13 -1 -19c4 5 4 12 1 19z"/>');
+    out.push('<path class="leaf" d="M116 '+(g+21)+'c-6 -3 -10 -8 -10 -13c6 1 9 6 10 13z"/>');
+    out.push('<path class="leaf" d="M116 '+(g+21)+'c6 -3 10 -8 10 -13c-6 1 -9 6 -10 13z"/>');
+    out.push('<rect class="pot" x="105" y="'+(g+22)+'" width="22" height="4" rx="2"/>');
+    out.push('<path class="pot" d="M106 '+(g+25)+'h20l-3 10h-14z"/>');
+    out.push('<rect class="mat" x="150" y="'+(g+16)+'" width="52" height="12" rx="6"/>');
+    out.push('<path class="mat-line" d="M160 '+(g+20)+'h10M160 '+(g+24)+'h10"/>');
     /* 잔디 결 — 마당이 넓어 보이게 */
-    [[30,62],[16,100],[62,106],[86,116],[118,110],[152,117],[198,118],[306,98],[330,112],[176,66]].forEach(function (p) {
+    [[16,64],[42,52],[92,62],[130,52],[152,66],[186,56],[206,66],[250,58],[300,50],[330,64],[178,42],[262,44]].forEach(function (p) {
       var x=p[0], y=p[1];
       out.push('<path class="tuft" d="M'+x+' '+y+'q-3 -7 -6 -10M'+x+' '+y+'q0 -8 1 -12M'+x+' '+y+'q3 -6 7 -9"/>');
     });
-    /* 꽃 (강아지가 앉을 왼쪽 아래 자리는 비워 둡니다) */
-    [[84,50],[26,102],[106,112],[150,115],[206,102],[300,98],[324,114],[28,58]].forEach(function (p) {
+    /* 꽃 (강아지가 앉을 왼쪽 자리는 비워 둡니다) */
+    [[86,58],[26,64],[100,72],[152,62],[206,50],[300,62],[324,54],[28,46],[250,40],[276,68]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
-    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 가족에게 한마디 남기는 시트가 열립니다) */
-    out.push('<g class="pup-tap" data-pup="1">' + pupArt(58, 112, 1.8) + '</g>');
+    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 지붕 위 새에게 한 줄 남기는 시트가 열립니다) */
+    out.push('<g class="pup-tap" data-pup="1">' + pupArt(52, 66.5, 1.3) + '</g>');
     return out.join('');
   }
   /* ================================================== 지붕 위 새 편지
@@ -1119,6 +1139,7 @@
     path.setAttribute('d', d);
     svg.setAttribute('viewBox', '0 0 ' + n(w) + ' ' + n(h));
     lastPupShape = key;
+    layoutPupDots();   /* 말풍선 키가 바뀌면 생각 점도 다시 (줄 수·폭 변화) */
   }
 
   function pupMetaHtml() {
@@ -1280,6 +1301,65 @@
     if (note) note.hidden = pupReady;
     var from = $('#pupFromName');
     if (from) from.textContent = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    renderPupPick();
+  }
+
+  /* ---- 물건 넣기 칩 — 우리 집에 등록된 물건을 톡 누르면 입력칸에 '이름(방·위치)'로 들어갑니다 ---- */
+  function pupItemText(it) {
+    var nm = (it && it.name) ? String(it.name).trim() : '';
+    if (!nm) return '';
+    var rm = roomName(it.room_id) || '집';
+    var dt = (it.detail || '').replace(/\s+/g, ' ').trim();
+    var full = nm + '(' + rm + (dt ? '·' + dt : '') + ')';
+    if (full.length <= PUP_MAX) return full;
+    var two = nm + '(' + rm + ')';
+    if (two.length <= PUP_MAX) return two;
+    return nm.slice(0, PUP_MAX);
+  }
+
+  function renderPupPick() {
+    var wrap = $('#pupPickWrap'), row = $('#pupPick');
+    if (!wrap || !row) return;
+    var list = items.slice().sort(byCreated);
+    if (!list.length) { wrap.hidden = true; row.innerHTML = ''; return; }
+    wrap.hidden = false;
+    row.innerHTML = list.map(function (it) {
+      return '<button type="button" class="pchip" data-pupitem="' + esc(it.id) + '" aria-pressed="false"'
+        + ' aria-label="' + esc(it.name) + ' 편지에 넣기">'
+        + '<span class="pc-nm">' + esc(it.name) + '</span>'
+        + '<span class="pc-rm">' + esc(roomName(it.room_id)) + '</span></button>';
+    }).join('');
+    pupPickMarks();
+  }
+
+  /* 입력칸에 들어있는 물건은 칩을 켜 둔다 (사용자가 지우면 저절로 꺼짐) */
+  function pupPickMarks() {
+    var row = $('#pupPick'), inp = $('#pupInput');
+    if (!row || !inp) return;
+    var val = String(inp.value || '');
+    Array.prototype.forEach.call(row.querySelectorAll('.pchip'), function (b) {
+      var it = findItem(b.getAttribute('data-pupitem'));
+      var txt = it ? pupItemText(it) : '';
+      var on = !!txt && val.indexOf(txt) >= 0;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /* 칩을 누르면 입력칸으로 — 이미 쓴 말이 있으면 뒤에 붙이고(40자), 안 들어가면 물건 문구만 */
+  function pupPickTap(id) {
+    var it = findItem(id), inp = $('#pupInput');
+    if (!it || !inp) return;
+    var t = pupItemText(it);
+    if (!t) return;
+    var cur = String(inp.value || '').trim();
+    var next = cur ? cur + ' ' + t : t;
+    if (next.length > PUP_MAX) next = t;
+    inp.value = next.slice(0, PUP_MAX);
+    var c = $('#pupCount');
+    if (c) c.textContent = String(inp.value.length);
+    pupPickMarks();
+    try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
   }
 
   function openPupSheet() {
@@ -1422,9 +1502,8 @@
   function renderHouse(){
     var top = $('#houseTop'), yard = $('#houseYard'), grid = $('#roomGrid');
     if (top && !top.getAttribute('data-drawn')) {
-      /* 지붕 위 하늘 높이는 SKY_H 하나로 — HTML 의 viewBox 와 항상 같게 맞춥니다 */
-      top.setAttribute('viewBox', '0 ' + (-SKY_H) + ' 340 ' + TOP_VB_H);
       top.innerHTML = sceneTop(); top.setAttribute('data-drawn', '1');
+      layoutSky();
     }
     if (yard && !yard.getAttribute('data-drawn')) { yard.innerHTML = sceneYard(); yard.setAttribute('data-drawn', '1'); }
     if (!grid) return;
@@ -1432,6 +1511,46 @@
     grid.innerHTML = rooms.length
       ? rooms.map(function (r, i) { return roomTile(r, i, n); }).join('')
       : '<div class="rcempty">방이 아직 없어요 · 방 편집에서 방을 만들어 주세요</div>';
+  }
+
+  /* ================================================== 지붕 위 하늘·생각 점 자리
+     · 하늘 높이(SKY_H)는 폭마다 다르고, 말풍선 아래 변은 지붕 꼭대기 위 PUP_LIFT 로 고정합니다.
+     · 생각 점 두 개는 새 머리에서 말풍선 왼쪽 아래로 —— 둘 다 실제 좌표를 재서 놓습니다. */
+  function layoutSky(){
+    SKY_H = skyHeight(); TOP_VB_H = 106 + SKY_H;
+    var top = $('#houseTop');
+    if (top) top.setAttribute('viewBox', '0 ' + (-SKY_H) + ' 340 ' + TOP_VB_H);
+    var btn = $('#pupNote');
+    if (btn) btn.style.bottom = ((106 + PUP_LIFT) / TOP_VB_H * 100).toFixed(2) + '%';
+    layoutPupDots();
+  }
+
+  function layoutPupDots(){
+    var top = $('#houseTop'), btn = $('#pupNote');
+    var g = top && top.querySelector('.pup-dots');
+    if (!g || !btn) return;
+    var cs = g.querySelectorAll('circle');
+    if (cs.length < 2) return;
+    var tr = top.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    if (!tr.width || !tr.height || !br.width) return;
+    var k = TOP_VB_H / tr.height;                                      /* px → viewBox 단위 */
+    var bx = (br.left - tr.left) * (340 / tr.width);                   /* 말풍선 왼쪽 */
+    var by = -SKY_H + (br.bottom - tr.top) * k;                        /* 말풍선 아래 */
+    var R = (br.height * k) / 2;                                       /* 알약 왼쪽 반원 중심 y */
+    var cx0 = bx + R, cy0 = by - R;                                    /* 왼쪽 아래 모서리(반원 중심) */
+    /* 새 부리·눈썹 바로 위에서 말풍선 왼쪽 아래를 향해 대각선으로 —— 말풍선 아래 5단위 지나는 점에 큰 점 */
+    var ax = BIRD_X + 15, ay = birdFeetY() - 23;
+    var ty = by + 5.2;
+    var t = (cy0 - ay) ? (ty - ay) / (cy0 - ay) : 0.5;
+    t = Math.max(0.22, Math.min(0.78, t));
+    var dx2 = ax + (cx0 - ax) * t, dy2 = ay + (cy0 - ay) * t;
+    var set = function (c, x, y, r) {
+      c.setAttribute('cx', x.toFixed(2));
+      c.setAttribute('cy', y.toFixed(2));
+      c.setAttribute('r', r);
+    };
+    set(cs[0], ax + (dx2 - ax) * 0.42, ay + (dy2 - ay) * 0.42, 2.3);
+    set(cs[1], dx2, dy2, 3.3);
   }
 
 
@@ -1465,6 +1584,7 @@
   function render() {
     var sig = houseSig();
     if (sig !== lastHouseSig) { lastHouseSig = sig; renderHouse(); }
+    if (pupOpen) renderPupPick();   /* 시트를 열어 둔 채 물건이 늘면 칩도 같이 */
 
     var mapCard = $('#mapCard');
     document.body.classList.toggle('searching', !!q);
@@ -4099,7 +4219,7 @@
       if (typeof ResizeObserver === 'function') {
         try { new ResizeObserver(function () { drawPupBubble(); }).observe(pupBtn); } catch (e) {}
       }
-      window.addEventListener('resize', function () { lastPupShape = ''; drawPupBubble(); });
+      window.addEventListener('resize', function () { lastPupShape = ''; layoutSky(); drawPupBubble(); });
       if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
         document.fonts.ready.then(function () { drawPupBubble(); });
       }
@@ -4108,6 +4228,14 @@
     if (pupForm) pupForm.addEventListener('submit', function (e) { e.preventDefault(); submitPup(); });
     var pupClearBtn = $('#pupClear');
     if (pupClearBtn) pupClearBtn.addEventListener('click', function () { clearPup(); });
+    /* 물건 넣기 칩 — 톡 누르면 입력칸으로 */
+    var pupPickRow = $('#pupPick');
+    if (pupPickRow) {
+      pupPickRow.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pupitem]');
+        if (b) pupPickTap(b.getAttribute('data-pupitem'));
+      });
+    }
     var pupInp = $('#pupInput');
     if (pupInp) {
       /* 키보드가 올라오면 시트를 그만큼 위로 */
@@ -4119,6 +4247,7 @@
       pupInp.addEventListener('input', function () {
         var c = $('#pupCount');
         if (c) c.textContent = String(pupInp.value.length);
+        pupPickMarks();
       });
       pupInp.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); submitPup(); }

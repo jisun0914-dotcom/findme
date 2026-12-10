@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261210-04" />
+<link rel="stylesheet" href="styles.css?v=20261210-05" />
 <meta name="description" content="“엄마, 줄넘기 어딨어?” 아이가 준비물·장난감을 스스로 찾고, 엄마 아빠는 마당 강아지에게 한 줄만 남기면 돼요. 사진 AI 등록·말로 찾기·가족 지도." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -242,7 +242,7 @@
           <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
         </div>
         <div class="yardwrap">
-          <svg class="house hyard" id="houseYard" viewBox="0 0 340 124" aria-hidden="true"></svg>
+          <svg class="house hyard" id="houseYard" viewBox="0 0 340 78" aria-hidden="true"></svg>
         </div>
       </div>
       <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 물건을 <b>꾹 눌러</b> 다른 방으로 옮길 수 있어요</p>
@@ -477,8 +477,13 @@
     <div class="puphead">
       <span class="pupfrom"><span class="pupfrom-lab">From.</span> <b id="pupFromName">가족</b><span class="pupfrom-me" id="pupFromMe">나</span></span>
     </div>
-    <p class="pupsub">지붕 위 새가 가족 모두에게 전해요. 짧게 한 줄!</p>
+    <p class="pupsub">지붕 위 새가 아이에게 전해요. 짧게 한 줄!</p>
     <input class="inp" id="pupInput" maxlength="40" placeholder="예) 내일 줄넘기 꼭 챙기기!" aria-label="편지 내용" />
+    <!-- 우리 집 물건을 편지에 넣기 — 물건이 있을 때만 보입니다 -->
+    <div class="pupick" id="pupPickWrap" hidden>
+      <span class="pupick-lab">물건 넣기</span>
+      <div class="pupick-row" id="pupPick" role="group" aria-label="우리 집 물건을 편지에 넣기"></div>
+    </div>
     <div class="pupmeta">
       <span class="pupnote-local" id="pupLocalNote" hidden>지금은 이 기기에만 저장돼요</span>
       <span class="pupcount"><span id="pupCount">0</span>/40</span>
@@ -501,6 +506,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261210-04"></script>
+<script src="app.js?v=20261210-05"></script>
 </body>
 </html>
