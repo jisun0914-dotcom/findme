@@ -713,7 +713,7 @@ section.panel{margin-top:18px;min-width:0}
 /* NEW — 내게 온 새 편지를 아직 안 열었을 때. 하늘 위라 말풍선 위로는 자리가 없어
    ✏️ 자리(오른쪽 끝 안쪽)에 앉습니다. 그때는 ✏️ 대신 NEW 만 보입니다.
    (transform 은 깜빡임 애니메이션이 쓰므로 가운데 맞춤은 margin-top 으로) */
-.pupnote-new{position:absolute;right:3px;top:50%;margin-top:-6.5px;padding:1px 3px 1.5px;border-radius:999px;background:var(--accent);color:#fff;font-family:var(--font-b);font-size:8px;font-weight:800;line-height:1.25;letter-spacing:.2px;box-shadow:0 0 0 1.6px var(--bg2);animation:pupnoteNew 1.7s ease-in-out infinite;pointer-events:none}
+.pupnote-new{position:absolute;right:5px;top:50%;margin-top:-6.5px;padding:1px 3px 1.5px;border-radius:999px;background:var(--accent);color:#fff;font-family:var(--font-b);font-size:8px;font-weight:800;line-height:1.25;letter-spacing:.2px;box-shadow:0 0 0 1.6px var(--bg2);animation:pupnoteNew 1.7s ease-in-out infinite;pointer-events:none}
 .pupnote.hasnew .pupnote-pen{display:none}
 .pupnote-new[hidden]{display:none}
 .pupnote.hasnew .pupnote-spark{display:none}
@@ -738,7 +738,7 @@ section.panel{margin-top:18px;min-width:0}
   .pupnote-spark{right:23px}
 }
 @media (max-width:345px){
-  .pupnote{font-size:13px;padding:6px 30px 6px 13px}
+  .pupnote{font-size:13px;padding:6px 32px 6px 13px}
   .pupnote.empty .pupnote-txt{font-size:13px}
   .pupnote-meta{font-size:9.5px}
   .pupnote-pen{width:20px;height:20px;font-size:10px;right:4px}
