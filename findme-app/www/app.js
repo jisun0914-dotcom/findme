@@ -892,6 +892,13 @@
   var ROOF_K=0.65, ROOF_Y0=112, EAVE_Y=80;
   var ROOF_DY=EAVE_Y-ROOF_K*ROOF_Y0;   /* 7.2 — 처마 아래(y=112)를 y=80 으로 올리는 이동값 */
   var ROOF_XF='translate(0,'+ROOF_DY.toFixed(2)+') scale(1,'+ROOF_K+')';
+  /* 지붕 위 하늘 여백 — 새(#pupNote) 말풍선이 들어가는 자리.
+     viewBox 위쪽으로 SKY_H 만큼 하늘을 더 두고, 새는 그 하늘 왼쪽, 말풍선은 오른쪽에 놓습니다.
+     (지붕·굴뚝·구름 그림 좌표는 그대로라 처마 위치와 벽 연결은 예전과 같습니다) */
+  var SKY_H=88, TOP_VB_H=106+SKY_H;
+  /* 새 말풍선은 styles.css 의 .pupnote 가 잡습니다 —
+     왼쪽 26%(x=88.4), 오른쪽 6.2%(x=316), 아래 변 56.7%(y=-4 · 지붕 꼭대기 13.05 위로 17).
+     두 줄 + From. 이 되어도 아래 변이 고정이라 새 쪽 생각 점과 어긋나지 않습니다. */
   function cloudPuff(x,y,sc){
     return '<g class="cloud" transform="translate('+x+','+y+') scale('+sc+')">'
       +'<ellipse cx="0" cy="0" rx="17" ry="8.5"/><ellipse cx="13" cy="4" rx="12" ry="6.5"/>'
@@ -994,15 +1001,19 @@
     out.push('</g>');
     /* 처마 그늘 */
     out.push('<rect class="eaveshadow" x="26" y="'+(EAVE_Y+6.5)+'" width="288" height="8" rx="3"/>');
-    /* 왼쪽 하늘을 날아가는 참새 — 구름과 지붕 사이 빈 하늘에 */
-    out.push(sparrowArt(88, 27, 1.05));
+    /* 지붕 위 왼쪽 하늘을 나는 참새 — 말풍선이 들어가도록 왼쪽으로 물렸습니다.
+       (x,y)는 몸통 가운데, 오른쪽(집 쪽)을 보고 날아가요. */
+    out.push(sparrowArt(46, -18, 1.05));
+    /* 생각 말풍선 점 — 새 부리에서 말풍선 왼쪽 아래로 톡톡 (작은 원 → 조금 큰 원) */
+    out.push('<g class="pup-dots"><circle cx="74" cy="-14" r="2.2"/><circle cx="81" cy="-5" r="3.2"/></g>');
     return out.join('');
   }
 
   /* 지도 아래쪽 그림 — 집 앞 잔디 마당 (벽 아래 g=10 에서 이어집니다)
-     마당은 viewBox 340×150 으로 짧게 붙고, 꽃·풀잎 사이에 강아지 한 마리가 서 있습니다. */
+     말풍선이 지붕 위 하늘로 올라가서, 마당은 그만큼 슬림하게(150 → 124) 줄였습니다.
+     화분·매트·덤불은 벽 아래 그대로, 강아지는 그 자리에서 조금만 위로 올라앉았습니다. */
   function sceneYard(){
-    var out=[], g=10, H=150;
+    var out=[], g=10, H=124;
     out.push('<path class="grass" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+' L340 '+H+' L0 '+H+' Z"/>');
     out.push('<path class="grass-top" d="M0 '+(g-2)+' Q50 '+(g-10)+' 100 '+(g-3)+' Q160 '+(g+3)+' 220 '+(g-4)+' Q286 '+(g-11)+' 340 '+(g-1)+'"/>');
     /* 집 앞 소품 — 관목·화분·현관 매트·돌 (벽 바로 아래 띠) */
@@ -1016,22 +1027,20 @@
     out.push('<rect class="mat" x="150" y="'+(g+11)+'" width="52" height="12" rx="6"/>');
     out.push('<path class="mat-line" d="M160 '+(g+15)+'h10M160 '+(g+19)+'h10"/>');
     /* 잔디 결 — 마당이 넓어 보이게 */
-    [[30,66],[16,106],[62,124],[86,140],[118,134],[152,142],[198,144],[306,104],[330,132],[176,70]].forEach(function (p) {
+    [[30,62],[16,100],[62,106],[86,116],[118,110],[152,117],[198,118],[306,98],[330,112],[176,66]].forEach(function (p) {
       var x=p[0], y=p[1];
       out.push('<path class="tuft" d="M'+x+' '+y+'q-3 -7 -6 -10M'+x+' '+y+'q0 -8 1 -12M'+x+' '+y+'q3 -6 7 -9"/>');
     });
     /* 꽃 (강아지가 앉을 왼쪽 아래 자리는 비워 둡니다) */
-    [[84,52],[26,117],[106,133],[150,138],[206,120],[300,118],[324,140],[28,60]].forEach(function (p) {
+    [[84,50],[26,102],[106,112],[150,115],[206,102],[300,98],[324,114],[28,58]].forEach(function (p) {
       out.push('<circle class="flower" cx="'+p[0]+'" cy="'+p[1]+'" r="2.6"/><circle class="flower-c" cx="'+p[0]+'" cy="'+p[1]+'" r="1"/>');
     });
-    /* 생각 말풍선 점 — 강아지 머리 오른쪽 위에서 둥근 말풍선 왼쪽 아래로 톡톡 (작은 원 → 조금 큰 원) */
-    out.push('<g class="pup-dots"><circle cx="88.5" cy="78.5" r="2.5"/><circle cx="95" cy="72.5" r="3.4"/></g>');
-    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 모두에게 한마디 남기는 시트가 열립니다) */
-    out.push('<g class="pup-tap" data-pup="1">' + pupArt(58, 131, 1.8) + '</g>');
+    /* 강아지 — 마당 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 가족에게 한마디 남기는 시트가 열립니다) */
+    out.push('<g class="pup-tap" data-pup="1">' + pupArt(58, 112, 1.8) + '</g>');
     return out.join('');
   }
-  /* ================================================== 마당 강아지 편지
-     · 마당 강아지 옆 말풍선은 우리 집 '편지' 게시판입니다.
+  /* ================================================== 지붕 위 새 편지
+     · 지붕 위 하늘, 새 오른쪽의 말풍선은 우리 집 '편지' 게시판입니다.
      · 누가 썼는지(From.)와 내용을 한 줄로 띄웁니다. 받는 사람은 늘 우리 가족 모두.
      · 저장은 이미 있는 house_notices 표를 그대로 씁니다 (새 SQL 없음):
        lines 배열 안 { kind:'pup_line', text, by, by_name, at, targets:'all' }
@@ -1077,7 +1086,7 @@
   }
 
   /* ---- 말풍선 모양: 크기에 맞춰 둥근 알약(꼬리 없음)을 한 붓(path)으로 그립니다.
-     강아지에서 말풍선으로는 아래 그린 작은 동그라미 두 개(생각 말풍선 점)가 이어 줍니다. */
+     새에서 말풍선으로는 지붕 위 하늘에 그린 작은 동그라미 두 개(생각 말풍선 점)가 이어 줍니다. */
   var lastPupShape = '';
   function drawPupBubble() {
     var btn = $('#pupNote');
@@ -1135,8 +1144,8 @@
     drawPupBubble();
     btn.classList.toggle('empty', !t);
     btn.setAttribute('aria-label', t
-      ? '강아지 편지 · From. ' + pupFromName() + ' · ' + t + ' · 눌러서 고치기'
-      : '강아지 편지 · 편지 쓰기');
+      ? '새 편지 · From. ' + pupFromName() + ' · ' + t + ' · 눌러서 고치기'
+      : '새 편지 · 편지 쓰기');
     /* 한 줄이 바뀌면 말풍선이 살짝 톡 튀어 오릅니다 (누가 새로 남긴 걸 알아채기 쉽게) */
     if (t !== lastPupShown) {
       lastPupShown = t;
@@ -1412,7 +1421,11 @@
 
   function renderHouse(){
     var top = $('#houseTop'), yard = $('#houseYard'), grid = $('#roomGrid');
-    if (top && !top.getAttribute('data-drawn')) { top.innerHTML = sceneTop(); top.setAttribute('data-drawn', '1'); }
+    if (top && !top.getAttribute('data-drawn')) {
+      /* 지붕 위 하늘 높이는 SKY_H 하나로 — HTML 의 viewBox 와 항상 같게 맞춥니다 */
+      top.setAttribute('viewBox', '0 ' + (-SKY_H) + ' 340 ' + TOP_VB_H);
+      top.innerHTML = sceneTop(); top.setAttribute('data-drawn', '1');
+    }
     if (yard && !yard.getAttribute('data-drawn')) { yard.innerHTML = sceneYard(); yard.setAttribute('data-drawn', '1'); }
     if (!grid) return;
     var n = Math.max(1, rooms.length);

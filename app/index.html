@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261210-03" />
+<link rel="stylesheet" href="styles.css?v=20261210-04" />
 <meta name="description" content="“엄마, 줄넘기 어딨어?” 아이가 준비물·장난감을 스스로 찾고, 엄마 아빠는 마당 강아지에게 한 줄만 남기면 돼요. 사진 AI 등록·말로 찾기·가족 지도." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -224,13 +224,10 @@
         <button type="button" class="mapedit" id="roomEdit" aria-label="방 편집"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5 18.5 9.5"/></svg>방 편집</button>
       </div>
       <div class="housescene" id="houseScene">
-        <svg class="house htop" id="houseTop" viewBox="0 0 340 106" aria-hidden="true"></svg>
-        <div class="wallbox">
-          <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
-        </div>
-        <div class="yardwrap">
-          <svg class="house hyard" id="houseYard" viewBox="0 0 340 150" aria-hidden="true"></svg>
-          <button type="button" class="pupnote empty" id="pupNote" aria-label="강아지 편지 · 편지 쓰기">
+        <div class="htopwrap" id="houseTopWrap">
+          <svg class="house htop" id="houseTop" viewBox="0 -88 340 194" aria-hidden="true"></svg>
+          <!-- 지붕 위 하늘 오른쪽 — 새가 가족에게 한 줄 남기는 말풍선. 누르면 쓰기 시트가 열립니다. -->
+          <button type="button" class="pupnote empty" id="pupNote" aria-label="새 편지 · 편지 쓰기">
             <svg class="pupnote-shape" aria-hidden="true"><path d=""/></svg>
             <span class="pupnote-new" id="pupNew" hidden>NEW</span>
             <span class="pupnote-body">
@@ -240,6 +237,12 @@
             <span class="pupnote-pen" aria-hidden="true">✏️</span>
             <span class="pupnote-spark" aria-hidden="true"><i></i><i></i><i></i></span>
           </button>
+        </div>
+        <div class="wallbox">
+          <div class="roomgrid" id="roomGrid" role="group" aria-label="우리 집 방"></div>
+        </div>
+        <div class="yardwrap">
+          <svg class="house hyard" id="houseYard" viewBox="0 0 340 124" aria-hidden="true"></svg>
         </div>
       </div>
       <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 물건을 <b>꾹 눌러</b> 다른 방으로 옮길 수 있어요</p>
@@ -465,7 +468,7 @@
   </div>
 </div>
 
-<!-- 마당 강아지 편지 -->
+<!-- 지붕 위 새 편지 -->
 <div class="sheetwrap" id="pupWrap" hidden>
   <div class="backdrop" data-close-pup></div>
   <form class="sheet pupsheet" id="pupForm" autocomplete="off" novalidate>
@@ -474,7 +477,7 @@
     <div class="puphead">
       <span class="pupfrom"><span class="pupfrom-lab">From.</span> <b id="pupFromName">가족</b><span class="pupfrom-me" id="pupFromMe">나</span></span>
     </div>
-    <p class="pupsub">마당 강아지가 가족 모두에게 전해요. 짧게 한 줄!</p>
+    <p class="pupsub">지붕 위 새가 가족 모두에게 전해요. 짧게 한 줄!</p>
     <input class="inp" id="pupInput" maxlength="40" placeholder="예) 내일 줄넘기 꼭 챙기기!" aria-label="편지 내용" />
     <div class="pupmeta">
       <span class="pupnote-local" id="pupLocalNote" hidden>지금은 이 기기에만 저장돼요</span>
@@ -498,6 +501,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261210-03"></script>
+<script src="app.js?v=20261210-04"></script>
 </body>
 </html>
