@@ -763,6 +763,19 @@ section.panel{margin-top:18px;min-width:0}
 .pupfrom b{font-weight:800;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
 .pupfrom-me{flex:none;padding:0 4px;border-radius:999px;background:var(--accent-soft);color:var(--accent-deep);font-family:var(--font-b);font-size:8.5px;font-weight:800;line-height:1.5}
 .pupsub{margin:1px 2px 10px;font-size:12px;color:var(--ink-sub);letter-spacing:-.2px}
+/* ---------- 편지 입력칸: 비었을 때 칩 예시 + 쓴 글 미리보기 ---------- */
+/* 한글 키보드(천지인 등) 조합이 깨지지 않게 입력은 네이티브 input 그대로 두고,
+   예시·미리보기는 그 위/아래에 따로 그립니다. */
+.pupfield{position:relative;min-width:0}
+.pupex{position:absolute;left:14px;right:14px;top:50%;transform:translateY(-50%);pointer-events:none;font-family:var(--font-b);font-size:14px;line-height:1.35;color:var(--ink-mute);white-space:nowrap;overflow:hidden}
+.pupfield.filled .pupex{display:none}
+.pchip-ex{display:inline-block;margin:0 2px;padding:1px 8px 2px;border-radius:999px;background:var(--accent-soft);color:var(--accent-deep);font-weight:800;font-size:12.5px;letter-spacing:-.2px;line-height:1.35;vertical-align:.5px;box-shadow:inset 0 0 0 1.2px rgba(232,116,97,.28)}
+/* 미리보기 — 보내기 전에 말풍선과 같은 알약 칩 모양 그대로 */
+.pupview{display:flex;align-items:baseline;gap:6px;margin:6px 2px 0;min-width:0;font-size:13px;line-height:1.4;color:var(--ink)}
+.pupview[hidden]{display:none}
+.pupview-lab{flex:none;font-family:var(--font-b);font-size:10px;font-weight:800;letter-spacing:-.1px;color:var(--ink-mute);opacity:.9}
+.pupview-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pupview .pchip-in{cursor:default}
 /* 물건 넣기 칩 — 편지 입력칸 아래, 등록된 물건이 있을 때만 (가로 스크롤 한 줄) */
 .pupick{margin:6px 2px 2px;min-width:0}
 .pupick[hidden]{display:none}

@@ -886,11 +886,14 @@
 
   /* 지붕 실루엣에 처마 끝단을 한 덩어리로 붙여 이음선이 생기지 않게 한다 */
   var ROOF_D='M8 112 L152 24 Q170 9 188 24 L332 112 L334.5 112 Q339 112 339 117 Q339 122 334 122 H6 Q1 122 1 117 Q1 112 5.5 112 Z';
-  /* 지붕 세로 높이 35% 슬림 — 지붕·굴뚝만 세로로 0.65배(처마 아래 y=112 기준) 눌러
-     꼭대기 9 → 13.05, 처마 112 → 80 으로 올립니다. 방 지도(벽·마당)는 그대로라
-     화면 위쪽에서 지도가 차지하는 자리가 그만큼 넓어집니다. (viewBox 136 → 106) */
-  var ROOF_K=0.65, ROOF_Y0=112, EAVE_Y=80;
-  var ROOF_DY=EAVE_Y-ROOF_K*ROOF_Y0;   /* 7.2 — 처마 아래(y=112)를 y=80 으로 올리는 이동값 */
+  /* 지붕 세로 높이 슬림 — 지붕만 세로로 0.49배(처마 아래 y=112 기준) 눌러
+     꼭대기 16.5 → 33.2, 처마 112 → 80 으로 올립니다 (지붕 높이 62 → 46.8단위, 약 25% 낮춤).
+     방 지도(벽·마당)는 그대로라 지붕을 줄여 남은 세로 공간이 그대로 하늘 여백이 됩니다.
+     기와 줄·벽돌 타일은 눌린 비율에 맞춰 다시 잡아 간격이 자연스럽게 유지됩니다.
+     굴뚝·연기는 눌리지 않게 지붕과 같은 화면 좌표에서 따로 그립니다. */
+  var ROOF_K=0.49, ROOF_Y0=112, EAVE_Y=80;
+  var ROOF_DY=EAVE_Y-ROOF_K*ROOF_Y0;   /* 25.12 — 처마 아래(y=112)를 y=80 으로 올리는 이동값 */
+  var ROOF_BOTTOM=122*ROOF_K+ROOF_DY;  /* 84.9 — 처마 띠 아래 끝 (벽 그늘을 바로 아래에) */
   var ROOF_XF='translate(0,'+ROOF_DY.toFixed(2)+') scale(1,'+ROOF_K+')';
   /* 지붕 위 하늘 여백 — 새(#pupNote) 말풍선이 들어가는 자리.
      viewBox 위쪽으로 SKY_H 만큼 하늘을 더 두고, 새는 왼쪽 처마 위 하늘, 말풍선은 오른쪽 위 하늘에 놓습니다.
@@ -899,9 +902,9 @@
   var SKY_H = 0, TOP_VB_H = 0;
   /* 말풍선 아래 변은 지붕 꼭대기 위 PUP_GAP 만큼 띄워 고정 — 줄 수가 늘어도
      아래 변이 그대로라 새 쪽 생각 점과 어긋나지 않고, 위로만 자랍니다. */
-  var PUP_GAP = 6;                 /* 말풍선 아래 변 ↔ 지붕 꼭대기 (최소 안전 여백) */
-  var PUP_TOP_PAD = 6;             /* 말풍선 위 ↔ 하늘 위 끝 (최소 안전 여백 — 팝 애니메이션까지) */
-  var ROOF_APEX_Y = 16.5 * ROOF_K + ROOF_DY;      /* 17.93 — 기와지붕 꼭대기(곡선 꼭짓점) */
+  var PUP_GAP = 15;                /* 말풍선 아래 변 ↔ 지붕 꼭대기 — 지붕을 낮춰 생긴 하늘에 숨통 */
+  var PUP_TOP_PAD = 10;            /* 말풍선 위 ↔ 하늘 위 끝 (팝 애니메이션까지 넉넉히) */
+  var ROOF_APEX_Y = 16.5 * ROOF_K + ROOF_DY;      /* 33.2 — 기와지붕 꼭대기(곡선 꼭짓점) */
   /* 하늘 높이는 말풍선 키에 딱 맞춥니다 — 편지가 한 줄이면 하늘도 한 줄, 두 줄이면 두 줄.
      방 칸이 한 화면에 최대한 많이 보이도록, 남는 하늘은 두지 않고 안전 여백만 남깁니다.
      (말풍선 높이는 가로폭으로만 정해지므로 하늘 높이를 바꿔도 되돌아 가지 않습니다) */
@@ -917,8 +920,9 @@
     return Math.max(16, Math.round(h + PUP_TOP_PAD - (ROOF_APEX_Y - PUP_GAP)));
   }
   /* 새는 왼쪽 처마 위 하늘 — 왼쪽 여백에 닿지 않는 선에서 최대한 왼쪽 (단위는 viewBox).
-     왼쪽 처마 꼭짓점(8, 80)보다 위, 지붕 경사(그 x에서 y≈72)와는 15단위쯤 떨어져 날아갑니다. */
-  var BIRD_X = 27, BIRD_Y = 48, BIRD_SC = 1.02;
+     왼쪽 처마 꼭짓점(8, 80)보다 위, 지붕 경사(그 x에서 y≈75)와는 20단위쯤 떨어져 날아갑니다.
+     생각 점 두 개가 새 날개 끝과 말풍선 사이에 넉넉히 들어가도록 살짝 왼쪽·아래로. */
+  var BIRD_X = 24, BIRD_Y = 51, BIRD_SC = 1.02;
   function cloudPuff(x,y,sc){
     return '<g class="cloud" transform="translate('+x+','+y+') scale('+sc+')">'
       +'<ellipse cx="0" cy="0" rx="17" ry="8.5"/><ellipse cx="13" cy="4" rx="12" ry="6.5"/>'
@@ -994,21 +998,22 @@
     /* 구름 — 왼쪽 하늘은 날아가는 새와 생각 점 자리라 비워 두고, 오른쪽과 왼쪽 아래 처마 위에만 */
     out.push(cloudPuff(312,32,0.7));
     out.push(cloudPuff(28,66,0.5));
-    /* 굴뚝 연기 — 낮아진 굴뚝 끝 바로 위에서 피어오릅니다 */
-    out.push('<circle class="smoke" cx="268" cy="18" r="4.4"/>');
-    out.push('<circle class="smoke s2" cx="278" cy="11" r="3.4"/>');
-    out.push('<circle class="smoke s3" cx="264" cy="5" r="2.8"/>');
-    /* 지붕·굴뚝은 한 덩어리로 세로 0.65배 */
+    /* 굴뚝 연기 — 낮아진 굴뚝 끝 바로 위, 말풍선 아래 하늘에서 피어오릅니다 */
+    out.push('<circle class="smoke" cx="270" cy="36.5" r="4.2"/>');
+    out.push('<circle class="smoke s2" cx="279" cy="31" r="3.2"/>');
+    out.push('<circle class="smoke s3" cx="264" cy="25.5" r="2.6"/>');
+    /* 굴뚝 — 지붕과 같은 화면 좌표에서 따로 그립니다 (지붕만 눌러 낮춰 굴뚝은 덜 납작해집니다).
+       지붕에 묻히는 아래쪽까지 넉넉히 그려 두고 지붕을 위에 덮어 경사진 이음선을 만듭니다. */
+    out.push('<rect class="chimney" x="253" y="45" width="26" height="38" rx="5"/>');
+    out.push('<rect class="chimney" x="247" y="38" width="38" height="9" rx="4"/>');
+    out.push('<path class="brick" d="M254 54h24"/>');
+    /* 지붕은 한 덩어리로 세로 0.49배 */
     out.push('<g transform="'+ROOF_XF+'">');
-    /* 굴뚝 */
-    out.push('<rect class="chimney" x="253" y="33" width="26" height="54" rx="5"/>');
-    out.push('<rect class="chimney" x="247" y="26" width="38" height="11" rx="4"/>');
-    out.push('<path class="brick" d="M254 47h24M254 61h24M254 75h24"/>');
     /* 지붕 + 기와선 */
     out.push('<path class="roof" d="'+ROOF_D+'"/>');
     var sh='';
-    [42,60,78,96].forEach(function(y){ sh+='<path class="roof-line" d="M0 '+y+'H340"/>'; });
-    [[42,60],[60,78],[78,96],[96,112]].forEach(function(pr,i){
+    [42,65,88].forEach(function(y){ sh+='<path class="roof-line" d="M0 '+y+'H340"/>'; });
+    [[42,65],[65,88],[88,112]].forEach(function(pr,i){
       var step=(i%2? 27:23), off=(i%2? 13: 5);
       for(var x=off;x<340;x+=step) sh+='<path class="roof-line" d="M'+x+' '+pr[0]+'V'+pr[1]+'"/>';
     });
@@ -1019,20 +1024,20 @@
     out.push('<path class="roof-shine" d="M232 74 L268 96" style="opacity:.18"/>');
     out.push('</g>');
     /* 처마 그늘 */
-    out.push('<rect class="eaveshadow" x="26" y="'+(EAVE_Y+6.5)+'" width="288" height="8" rx="3"/>');
+    out.push('<rect class="eaveshadow" x="26" y="'+(ROOF_BOTTOM+0.2).toFixed(1)+'" width="288" height="8" rx="3"/>');
     /* 왼쪽 처마 위 하늘을 날아가는 참새 — 말풍선과는 대각선으로 시원하게 떨어집니다 */
     out.push(sparrowArt(BIRD_X, BIRD_Y, BIRD_SC));
     /* 생각 점 — 새 날개 위 빈 하늘에서 말풍선 왼쪽 아래로 (자리는 layoutPupDots 가 잽니다.
        첫 그리기 전에는 390 폭 기준 자리에 두어 깜빡이지 않게) */
-    out.push('<g class="pup-dots"><circle cx="55.4" cy="12.3" r="2.9"/><circle cx="74" cy="-3.8" r="4.4"/></g>');
+    out.push('<g class="pup-dots"><circle cx="45.7" cy="19.4" r="3.1"/><circle cx="59.2" cy="9.7" r="4.7"/></g>');
     return out.join('');
   }
 
   /* 지도 아래쪽 그림 — 집 앞 잔디 마당 (벽 아래에서 이어집니다)
-     지붕 위 하늘을 쓰느라 마당은 차례로 슬림하게 줄였습니다 (150 → 124 → 78 → 34).
-     지금은 집 아래 '거의 한 줄' 잔디 띠 — 강아지·화분·매트·덤불은 하나도 자르지 않고
-     띠 높이에 맞춰 작게 앉혀, 방 칸과 집 전체가 한 화면에 더 많이 들어옵니다. */
-  var YARD_H = 34;                    /* 잔디 띠 높이 (viewBox 340×34) */
+     지붕 위 하늘을 쓰느라 마당은 차례로 슬림하게 줄였습니다 (150 → 124 → 78 → 40).
+     지금은 집 아래 '한 줄' 잔디 띠 — 강아지·화분·매트·덤불은 하나도 자르지 않고
+     띠 높이에 맞춰 앉혀, 방 칸과 집 전체가 한 화면에 더 많이 들어옵니다. */
+  var YARD_H = 40;                    /* 잔디 띠 높이 (viewBox 340×40) */
   /* 화분 — 바닥(밑면 가운데)을 원점으로 그려 어느 높이에든 작게 앉힐 수 있게 */
   function potArt(x, base, s){
     return '<g transform="translate('+x+','+base+') scale('+s+')">'
@@ -1057,25 +1062,26 @@
     var out=[], H=YARD_H, ground=H-1;   /* ground — 소품이 서는 바닥 */
     out.push('<path class="grass" d="M0 3 Q50 0 100 4 Q160 6 220 2 Q286 0 340 3 L340 '+H+' L0 '+H+' Z"/>');
     out.push('<path class="grass-top" d="M0 3 Q50 0 100 4 Q160 6 220 2 Q286 0 340 3"/>');
-    /* 집 앞 소품 — 관목·화분·현관 매트 (띠 높이에 맞춰 작게) */
-    out.push(bushPuff(20, ground-5, .5));
-    out.push(bushPuff(322, ground-4.6, .47));
-    out.push(potArt(116, ground-.6, .45));
+    /* 집 앞 소품 — 관목·화분·현관 매트 (키운 멍멍이에 맞춰 화분도 함께 키웠습니다) */
+    out.push(bushPuff(20, ground-5, .54));
+    out.push(bushPuff(322, ground-4.6, .5));
+    out.push(potArt(116, ground-.8, .66));
     out.push('<rect class="mat" x="146" y="'+(ground-6.6)+'" width="26" height="6" rx="3"/>');
     out.push('<path class="mat-line" d="M151 '+(ground-4.8)+'h5M151 '+(ground-2.9)+'h5"/>');
-    /* 잔디 결 — 얇은 띠에 짧게 */
-    [[32,32.5,.46],[66,31,.5],[88,32,.44],[106,31.6,.5],[140,32.4,.46],[180,31.2,.5],[202,32.4,.44],[238,31.4,.5],[264,32.2,.48],[298,31,.5],[316,32.6,.44],[126,12.6,.4],[212,11.8,.4]].forEach(function (p) {
-      out.push(tuftArt(p[0], p[1], p[2]));
+    /* 잔디 결 — 띠 높이가 바뀌어도 바닥(ground)에 붙어 있게 ground 기준으로 (둘째 값 = 바닥에서 높이) */
+    [[32,.5,.46],[66,2,.5],[88,1,.44],[106,1.4,.5],[140,.6,.46],[180,1.8,.5],[202,.6,.44],[238,1.6,.5],[264,.8,.48],[298,2,.5],[316,.4,.44],[126,20.4,.4],[212,21.2,.4]].forEach(function (p) {
+      out.push(tuftArt(p[0], ground - p[1], p[2]));
     });
     /* 꽃 (강아지가 앉을 왼쪽 자리는 비워 둡니다) */
-    [[72,29.2,.62],[98,27.6,.58],[134,28.6,.6],[162,29.6,.58],[190,27.4,.6],[226,29,.62],[252,27.8,.58],[288,29.2,.6],[308,27.4,.58],[112,30.8,.55],[244,30.4,.55],[16,27.6,.5]].forEach(function (p) {
-      out.push(flowerArt(p[0], p[1], p[2]));
+    [[72,3.8,.62],[98,5.4,.58],[134,4.4,.6],[162,3.4,.58],[190,5.6,.6],[226,4,.62],[252,5.2,.58],[288,3.8,.6],[308,5.6,.58],[102,2.2,.55],[244,2.6,.55],[16,5.4,.5]].forEach(function (p) {
+      out.push(flowerArt(p[0], ground - p[1], p[2]));
     });
     /* 강아지 — 잔디 띠 왼쪽에 앉아 꼬리를 살랑살랑 (누르면 지붕 위 새에게 한 줄 남기는 시트가 열립니다)
-       · 띠가 얇아져 몸을 작게 앉혔습니다. 눈에 보이는 몸보다 넉넉한 투명 누름 자리를 두어 폰에서도 잘 눌립니다. */
+       · 참새와 비슷한 크기(0.98)로 키워도 잘리지 않게 잔디 띠를 34 → 40 으로만 살짝 높였습니다.
+       · 눈에 보이는 몸보다 넉넉한 투명 누름 자리를 두어 폰에서도 잘 눌립니다. */
     out.push('<g class="pup-tap" data-pup="1">'
-      +'<rect x="16" y="5" width="60" height="29" fill="none" pointer-events="all"/>'
-      + pupArt(46, ground - 2.4, .72) + '</g>');
+      +'<rect x="22" y="2" width="54" height="'+(H-2)+'" fill="none" pointer-events="all"/>'
+      + pupArt(46, ground - 2.4, .98) + '</g>');
     return out.join('');
   }
   /* ================================================== 지붕 위 새 편지
@@ -1182,14 +1188,14 @@
     return out;
   }
 
-  function pupBubbleHtml(t) {
+  function pupBubbleHtml(t, prev) {
     var s = String(t || '');
     var cand = pupChipList();
     if (!s || !cand.length) return esc(s);
-    var out = '', buf = '', n = 0, i = 0;
+    var out = '', buf = '', n = 0, i = 0, cap = prev ? 8 : PUP_CHIP_MAX;
     while (i < s.length) {
       var hit = null;
-      if (n < PUP_CHIP_MAX) {
+      if (n < cap) {
         for (var k = 0; k < cand.length; k++) {
           var nm = cand[k].nm;
           if (s.substr(i, nm.length) === nm) { hit = cand[k]; break; }
@@ -1197,8 +1203,10 @@
       }
       if (hit) {
         if (buf) { out += esc(buf); buf = ''; }
-        out += '<span class="pchip-in ' + mcOfColor(byColorOf(hit.it)) + '" data-pupopen="' + esc(hit.it.id) + '"'
-          + ' aria-label="' + esc(hit.nm) + ' 위치 보기">' + esc(hit.nm) + '</span>';
+        /* 미리보기(prev)에서는 누를 곳이 없는 칩 — 쓰기 시트 안에서만 쓰입니다 */
+        out += '<span class="pchip-in ' + mcOfColor(byColorOf(hit.it)) + (prev ? ' pc-view' : '') + '"'
+          + (prev ? '' : ' data-pupopen="' + esc(hit.it.id) + '"')
+          + ' aria-label="' + esc(hit.nm) + (prev ? '' : ' 위치 보기') + '">' + esc(hit.nm) + '</span>';
         n++; i += hit.nm.length;
       } else {
         buf += s.charAt(i); i++;
@@ -1206,6 +1214,20 @@
     }
     if (buf) out += esc(buf);
     return out;
+  }
+
+  /* ---- 보내기 전 미리보기 — 입력칸에 쓴 그대로를 말풍선처럼 알약 칩으로 그립니다.
+     한글 조합이 깨지지 않게 네이티브 input 값은 건드리지 않고 따로 그립니다.
+     비어 있으면 미리보기 줄을 숨기고 입력칸에는 칩 모양 예시가 그대로 보입니다. */
+  function renderPupPreview() {
+    var inp = $('#pupInput'), view = $('#pupView'), tx = $('#pupViewTxt'), field = $('#pupField');
+    if (!inp) return;
+    var v = String(inp.value || '');
+    if (field) field.classList.toggle('filled', !!v.length);
+    if (!view || !tx) return;
+    if (!v.trim()) { view.hidden = true; tx.innerHTML = ''; return; }
+    view.hidden = false;
+    tx.innerHTML = pupBubbleHtml(v, true);
   }
 
   var lastPupShown = null;
@@ -1367,6 +1389,7 @@
     var from = $('#pupFromName');
     if (from) from.textContent = (me && cleanName(me.display_name)) || suggestName() || '가족';
     renderPupPick();
+    renderPupPreview();
   }
 
   /* ---- 물건 넣기 칩 — 우리 집에 등록된 물건을 톡 누르면 입력칸에 '물건 이름만' 들어갑니다.
@@ -1418,6 +1441,7 @@
     var c = $('#pupCount');
     if (c) c.textContent = String(inp.value.length);
     pupPickMarks();
+    renderPupPreview();
     try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
   }
 
@@ -1600,26 +1624,48 @@
     var by = -SKY_H + (br.bottom - tr.top) * k;                        /* 말풍선 아래 */
     var R = (br.height * k) / 2;                                       /* 알약 왼쪽 반원 중심 y */
     var cx0 = bx + R, cy0 = by - R;                                    /* 왼쪽 아래 모서리(반원 중심) */
-    /* 새 날개 끝에서 말풍선 왼쪽 아래 반원 중심을 향해 — 점은 말풍선 테두리에 닿지 않는
-       가장 가까운 자리에 큰 점, 새 쪽 42% 지점에 작은 점을 둡니다. (하늘이 얇아도 자연스럽게)
-       좁은 폰에서도 점이 작아 보이지 않게 반지름은 화면 px 기준으로 최소값을 둡니다. */
+    /* 새 날개 끝에서 말풍선 왼쪽 아래 반원 중심을 향해 —
+       ⓐ 큰 점은 말풍선 테두리에서 5.5단위 떨어지고 ⓑ 두 점 사이는 9단위(점 테두리끼리)로
+       넉넉히 띄웁니다. 한 줄 말풍선처럼 자리가 좁으면 작은 점만 큰 점 둘레로 살짝 돌려
+       새 날개·말풍선 테두리와 떨어진 자리를 찾습니다 (간격은 그대로 지킵니다). */
     var upx = 340 / tr.width;                    /* viewBox 단위 → 화면 px */
-    var r1 = Math.max(2.9, 2.6 * upx), r2 = Math.max(4.4, 4.0 * upx);
+    var r1 = Math.max(3.1, 2.7 * upx), r2 = Math.max(4.7, 4.2 * upx);
     var ax = BIRD_X + 15, ay = BIRD_Y - 26;      /* 새 날개 끝 */
     var vx = cx0 - ax, vy = cy0 - ay;
     var D = Math.sqrt(vx * vx + vy * vy) || 1;
-    var clear = R + r2 + 5;                      /* 점 끝 ↔ 말풍선 테두리 5단위 */
-    var t2 = D > clear + r2 * 2 ? 1 - clear / D : 0.5;
-    var t1 = Math.min(t2 * 0.58, t2 - (r1 + r2 + 1.2) / D);
-    if (t1 < 0.1) t1 = Math.max(0.06, t2 * 0.35);
-    var dx2 = ax + vx * t2, dy2 = ay + vy * t2;
+    var clear = R + r2 + 5.5;                    /* 큰 점 끝 ↔ 말풍선 테두리 5.5단위 */
+    var t2 = D > clear + 1 ? 1 - clear / D : 0.55;
+    var gapMid = 9;                              /* 점 테두리 사이 */
+    var stepWant = r2 + gapMid + r1;
+    var bigx = ax + vx * t2, bigy = ay + vy * t2;
+    var needBird = r1 + 3.5;                     /* 작은 점 ↔ 새 날개 끝 */
+    var needPill = R + r1 + 4;                   /* 작은 점 ↔ 말풍선 반원 중심 */
+    var dxu = -vx / D, dyu = -vy / D;            /* 큰 점 → 새 쪽 단위벡터 */
+    var smxSafe = function (x, y) {
+      return Math.sqrt(Math.pow(x - ax, 2) + Math.pow(y - ay, 2)) >= needBird
+        && Math.sqrt(Math.pow(x - cx0, 2) + Math.pow(y - cy0, 2)) >= needPill;
+    };
+    var smx = bigx + dxu * stepWant, smy = bigy + dyu * stepWant;
+    if (!smxSafe(smx, smy)) {
+      for (var ai = 4; ai <= 64; ai += 4) {
+        var rads = ai * Math.PI / 180;
+        var found = false;
+        for (var sg = -1; sg <= 1; sg += 2) {
+          var ux2 = dxu * Math.cos(rads * sg) - dyu * Math.sin(rads * sg);
+          var uy2 = dxu * Math.sin(rads * sg) + dyu * Math.cos(rads * sg);
+          var tx = bigx + ux2 * stepWant, ty = bigy + uy2 * stepWant;
+          if (smxSafe(tx, ty)) { smx = tx; smy = ty; found = true; break; }
+        }
+        if (found) break;
+      }
+    }
     var set = function (c, x, y, r) {
       c.setAttribute('cx', x.toFixed(2));
       c.setAttribute('cy', y.toFixed(2));
       c.setAttribute('r', r);
     };
-    set(cs[0], ax + (dx2 - ax) * t1 / (t2 || 1), ay + (dy2 - ay) * t1 / (t2 || 1), r1.toFixed(2));
-    set(cs[1], dx2, dy2, r2.toFixed(2));
+    set(cs[0], smx, smy, r1.toFixed(2));
+    set(cs[1], bigx, bigy, r2.toFixed(2));
   }
 
 
@@ -4333,6 +4379,7 @@
         var c = $('#pupCount');
         if (c) c.textContent = String(pupInp.value.length);
         pupPickMarks();
+        renderPupPreview();
       });
       pupInp.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); submitPup(); }
