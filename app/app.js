@@ -1038,7 +1038,7 @@
          · targets       — 'all' 이면 우리 가족 모두, 아니면 user_id 배열(골라서 보낸 가족)
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
-  var PUP_DEFAULT = '가족에게 편지를 써 보세요';
+  var PUP_DEFAULT = '가족에게 한 줄 남겨 보세요';
   var PUP_MAX = 40;
   var pupNew = false;       /* 내게 온 새 편지 (아직 안 읽음) */
   var pupSeenAt = '';       /* 새 편지 토스트를 이미 띄운 at */
@@ -1721,9 +1721,9 @@
           + '<circle cx="42.5" cy="43" r="2.3" fill="var(--bg)"/><circle cx="77.5" cy="43" r="2.3" fill="var(--bg)"/>'
           + '<path d="M58 66 q4.5 -4 9 0" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/>'
         + '</svg>'
-        + '<div class="big">‘' + esc(qRaw) + '’은 아직 등록된 물건이 없어요</div>'
-        + '<p>어디에 두는지 알려 주면<br />다음부턴 바로 찾아드릴게요.</p>'
-        + '<button type="button" class="btn primary" data-add-q="1">‘' + esc(qRaw) + '’ 물건 추가하기</button>'
+        + '<div class="big">‘' + esc(qRaw) + '’, 아직 등록 전이에요</div>'
+        + '<p>어디에 두는지 한 번만 알려 주면<br />다음엔 혼자서도 찾아요.</p>'
+        + '<button type="button" class="btn primary" data-add-q="1">‘' + esc(qRaw) + '’ 등록하기</button>'
         + '</div>';
       return;
     }
@@ -2191,7 +2191,7 @@
     ctx.font = cardFont(25, 'b');
     ctx.fillStyle = CARD.mute;
     ctx.textAlign = 'right';
-    ctx.fillText('찾아줘 · 우리 집 물건 지도', W - P, L.footTop + 13);
+    ctx.fillText('찾아줘 · 아이 준비물 지도', W - P, L.footTop + 13);
     ctx.restore();
   }
   function loadCardImage(src) {
@@ -2850,7 +2850,7 @@
     });
     $('#famStats').textContent = '등록된 물건 ' + items.length + '개 · 가족 ' + members.length + '명 · ' + house.name;
     $('#invCode').textContent = house.invite_code || '-';
-    $('#invMsg').innerHTML = '우리 집 물건 찾기 앱 <b>찾아줘</b> 초대 코드는 <b>' + esc(house.invite_code || '') + '</b> 야. 앱에서 이 코드를 입력하면 같이 써!';
+    $('#invMsg').innerHTML = '우리 집 준비물 찾기 앱 <b>찾아줘</b> 초대 코드는 <b>' + esc(house.invite_code || '') + '</b> 야. 앱에서 이 코드를 입력하면 같이 써!';
 
     var sw = '';
     if (houses.length > 1) {
@@ -3403,8 +3403,8 @@
   /* 듣는 중 안내 — 큰 마이크 바 하나가 찾기와 등록을 모두 하므로 두 예시를 번갈아 보여 줍니다.
      문구는 폰 폭(390/360/345/320)에서 잘리지 않도록 styles.css 의 좁은 화면 규칙과 함께 맞춰 둡니다. */
   var VOICE_HINTS = [
-    '듣고 있어요… “여권 어디 있어?”',
-    '듣고 있어요… “안방 서랍에 여권 등록해줘”'
+    '듣고 있어요… “줄넘기 어디 있어?”',
+    '듣고 있어요… “현관에 줄넘기 등록해줘”'
   ];
   var VOICE_HINT_GAP = 1500;
   var VOICE_HINT_ADD = VOICE_HINTS[1];    /* 등록 시트의 #vAddBar 는 한 문장 고정 */
@@ -3710,7 +3710,7 @@
       happy();
     } else {
       showAnswer('');
-      showToast('‘' + cleaned + '’은 아직 등록된 물건이 없어요');
+      showToast('아직 ‘' + cleaned + '’ 등록 전이에요');
     }
   }
 
@@ -3840,7 +3840,7 @@
     var cands = items.filter(function (it) { return norm(it.name) === n; });
     if (!cands.length) cands = items.filter(function (it) { return norm(it.name).indexOf(n) >= 0; });
     if (!cands.length) {
-      showToast('‘' + p.name + '’은 아직 등록된 물건이 없어요');
+      showToast('아직 ‘' + p.name + '’ 등록 전이에요');
       return;
     }
     var keySet = {};
@@ -4206,7 +4206,7 @@
     $('#shareCode').addEventListener('click', async function () {
       var btn = this;
       var code = (house && house.invite_code) || '';
-      var text = '우리 집 물건 찾기 앱 ‘찾아줘’ 초대 코드는 ' + code + ' 야. 앱에서 이 코드를 넣으면 같이 써!';
+      var text = '우리 집 준비물 찾기 앱 ‘찾아줘’ 초대 코드는 ' + code + ' 야. 앱에서 이 코드를 넣으면 같이 써!';
       function isCancel(err) {
         var m = (err && (err.name + ' ' + (err.message || err.error || ''))) || '';
         return /abort|cancel/i.test(m) || (err && err.errorCode === 'ERR_CANCELED');
