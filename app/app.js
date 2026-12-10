@@ -1093,7 +1093,8 @@
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
   var PUP_DEFAULT = '아이에게 한 줄 남겨 보세요';
-  var PUP_MAX = 60;      /* 여러 줄 편지 — 두세 줄까지 (말풍선에서도 잘리지 않게) */
+  var PUP_LINES_MAX = 4;   /* 편지 줄 수 — 네 줄까지 (말풍선에서도 잘리지 않게) */
+  var PUP_LINE_MAX = 32;   /* 한 줄 글자 수 */
   var pupNew = false;       /* 내게 온 새 편지 (아직 안 읽음) */
   var pupSeenAt = '';       /* 새 편지 토스트를 이미 띄운 at */
   var pupSeenSome = false;  /* 이번에 집에 들어온 뒤 편지를 한 번이라도 본 적 있는지 (첫 화면 토스트 방지) */
@@ -1146,7 +1147,7 @@
     var n = function (v) { return Math.round(v * 100) / 100; };
     var m = 1;                                  /* 테두리 2px 가 잘리지 않게 1px 안쪽 */
     var W = w - m, H = h - m;
-    var R = Math.min((h - 2 * m) / 2, (w - 2 * m) / 2);   /* 모서리 = 높이의 절반 → 완전한 알약 */
+    var R = Math.min((h - 2 * m) / 2, (w - 2 * m) / 2, 30);   /* 모서리 — 한두 줄은 완전한 알약, 서너 줄은 둥근 네모 */
     var d = 'M' + n(m + R) + ' ' + n(m)
       + 'L' + n(W - R) + ' ' + n(m)
       + 'A' + n(R) + ' ' + n(R) + ' 0 0 1 ' + n(W) + ' ' + n(m + R)
@@ -1189,9 +1190,21 @@
   }
 
   function pupBubbleHtml(t) {
-    var segs = pupSegments(t, PUP_CHIP_MAX), out = '';
-    segs.forEach(function (sg) {
-      if (!sg.it) { out += esc(sg.t).replace(/\n/g, '<br>'); return; }
+    var rows = pupParse(t), out = '';
+    rows.forEach(function (r, i) {
+      out += '<span class="pup-row' + (r.done ? ' done' : '') + '">'
+        + '<span class="pup-ck" role="checkbox" aria-checked="' + (r.done ? 'true' : 'false') + '"'
+        + ' data-pupck="' + i + '"><i aria-hidden="true"></i></span>'
+        + '<span class="pup-ln">' + pupLineHtml(r.text) + '</span></span>';
+    });
+    return out;
+  }
+
+  /* 한 줄 문구 → 물건 이름만 알약 칩 (칩을 톡 누르면 그 물건 위치) */
+  function pupLineHtml(t) {
+    var out = '';
+    pupSegments(t, PUP_CHIP_MAX).forEach(function (sg) {
+      if (!sg.it) { out += esc(sg.t); return; }
       out += '<span class="pchip-in ' + mcOfColor(byColorOf(sg.it)) + '"'
         + ' data-pupopen="' + esc(sg.it.id) + '"'
         + ' aria-label="' + esc(sg.t) + ' 위치 보기">' + esc(sg.t) + '</span>';
@@ -1229,7 +1242,7 @@
 
   /* ---- 입력칸 안 미러 — 쓴 글을 입력칸과 똑같은 자리에 그리고, 물건 이름만 알약 칩으로.
      네이티브 textarea 값은 건드리지 않아 한글 조합이 안전하고, 칩은 배경·그림자만이라
-     글자 폭이 밀리지 않아 커서와 글자가 정확히 겹칩니다. 비면 예시(#pupEx)가 그대로 보입니다. */
+     글자 폭이 밀리지 않아 커서와 글자가 정확히 겹칩니다. 비면 예시(.pupex)가 그대로 보입니다. */
   function pupMirrorHtml(t) {
     var segs = pupSegments(t, 8), out = '';
     segs.forEach(function (sg) {
@@ -1239,56 +1252,70 @@
     return out;
   }
 
-  /* 입력칸이 가로로 스크롤되면 미러도 같은 만큼 — 글자와 커서가 계속 겹치게 */
-  function pupMirrorScroll() {
-    var inp = $('#pupInput'), mir = $('#pupMir');
-    if (!inp || !mir) return;
-    mir.scrollLeft = inp.scrollLeft | 0;
+  /* 입력칸이 가로로 스크롤되면 미러도 같은 만큼 — 글자와 커서가 계속 겹치게 (줄마다) */
+  function syncPupRowScroll(inp) {
+    if (!inp) return;
+    var field = inp.closest ? inp.closest('.pupfield') : null;
+    var mir = field ? field.querySelector('.pupmir-in') : null;
+    if (mir) mir.style.transform = 'translateX(' + (-(inp.scrollLeft | 0)) + 'px)';
   }
 
-  /* 입력칸이 두 줄·세 줄로 늘어나면 미러 레이어도 같이 — 글자와 커서가 계속 겹치게 */
-  function pupFitInput() {
-    var inp = $('#pupInput');
-    if (!inp) return;
-    inp.style.height = 'auto';
-    inp.style.height = Math.max(52, inp.scrollHeight) + 'px';
-    pupMirrorScroll();
+  /* 줄 하나의 미러 다시 그리기 — 비면 예시(.pupex)가 그대로 보입니다 */
+  function fillPupRowMirror(node) {
+    if (!node) return;
+    var field = node.querySelector('.pupfield');
+    var inp = node.querySelector('.puplinp');
+    var mir = node.querySelector('.pupmir-in');
+    if (!field || !inp || !mir) return;
+    var v = String(inp.value || '');
+    field.classList.toggle('filled', !!v.length);
+    mir.innerHTML = v ? pupMirrorHtml(v) : '';
+    syncPupRowScroll(inp);
   }
 
   function fillPupMirror() {
-    var inp = $('#pupInput'), mir = $('#pupMir'), field = $('#pupField');
-    if (!inp) return;
-    var v = String(inp.value || '');
-    if (field) field.classList.toggle('filled', !!v.length);
-    if (mir) mir.innerHTML = v ? pupMirrorHtml(v) : '';
-    pupFitInput();
+    Array.prototype.forEach.call(document.querySelectorAll('#pupLines .pupline'), fillPupRowMirror);
   }
 
-  /* 여러 줄 편지 — 줄바꿈은 살리고 줄마다 앞뒤 공백·빈 줄만 정리 (60자) */
-  function pupClean(t) {
-    var lines = String(t || '').replace(/\r\n?/g, '\n').split('\n').map(function (l) {
-      return l.replace(/[ \t\u00a0]+/g, ' ').trim();
+  /* ---- 편지 글 ↔ 줄 ----
+     · 저장은 예전 그대로 text 한 덩어리(\n 구분) — 서버 표·알림·예전 편지와 그대로 호환됩니다.
+     · 체크한 줄은 줄 앞에 '[x] ' 를 붙여 담고, 화면(시트·말풍선·알림)에서는 접두어를 벗겨 씁니다. */
+  var PUP_DONE = '[x] ';
+  function pupLineClean(s) {
+    return String(s || '').replace(/[\t\u00a0 ]+/g, ' ').trim();
+  }
+  function pupParse(t) {
+    var out = [];
+    String(t || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (raw) {
+      var s = pupLineClean(raw);
+      if (!s) return;
+      var done = false;
+      if (/^\[x\]/i.test(s)) { done = true; s = pupLineClean(s.slice(3)); }
+      if (!s) return;
+      out.push({ text: s, done: done });
     });
-    while (lines.length && !lines[0]) lines.shift();
-    while (lines.length && !lines[lines.length - 1]) lines.pop();
-    return lines.join('\n').slice(0, PUP_MAX);
+    return out.slice(0, 8);
   }
-
-  /* 한글 조합(천지인 등) 중에는 input 글자를 다시 보이게 하고 미러는 잠시 숨김 */
-  function pupComposing(on) {
-    var field = $('#pupField');
-    if (field) field.classList.toggle('composing', !!on);
-    if (!on) setTimeout(fillPupMirror, 0);
+  function pupJoin(rows) {
+    return (rows || []).filter(function (r) { return r && r.text; }).slice(0, PUP_LINES_MAX)
+      .map(function (r) { return (r.done ? PUP_DONE : '') + r.text; }).join('\n');
+  }
+  /* 알림·말풍선 설명·토스트용 — 체크 접두어 없이 한 줄로 */
+  function pupPlain(t) {
+    return pupParse(t).map(function (r) { return r.text; }).join(' · ');
   }
 
   var lastPupShown = null;
   function renderPup() {
     var btn = $('#pupNote'), tx = $('#pupNoteText'), meta = $('#pupNoteMeta'), nw = $('#pupNew');
     if (!btn || !tx) return;
-    var t = pupTxt();
-    /* 문구에 우리 집 물건 이름이 있으면 그 이름만 알약 칩으로 (누르면 그 물건 위치가 열립니다) */
-    if (t) tx.innerHTML = pupBubbleHtml(t);
+    var t = pupTxt(), rows = pupParse(t);
+    /* 줄마다 하나씩 — 왼쪽 동그란 체크(○/✓) + 그 줄의 글(물건 이름은 알약 칩) */
+    if (rows.length) tx.innerHTML = pupBubbleHtml(t);
     else tx.textContent = PUP_DEFAULT;
+    btn.classList.toggle('rows', rows.length > 0);
+    btn.classList.toggle('rows-3', rows.length >= 3);
+    btn.classList.toggle('rows-4', rows.length >= 4);
     if (meta) {
       var mh = pupMetaHtml();
       meta.innerHTML = mh;
@@ -1302,8 +1329,10 @@
     /* 글 줄 수가 바뀌면 지붕 위 하늘 높이도 그만큼만 다시 — 방 칸이 최대한 보이게 */
     layoutSky();
     drawPupBubble();
-    btn.setAttribute('aria-label', t
-      ? '새 편지 · From. ' + pupFromName() + ' · ' + t + ' · 눌러서 고치기'
+    var doneN = rows.filter(function (r) { return r.done; }).length;
+    btn.setAttribute('aria-label', rows.length
+      ? '새 편지 · From. ' + pupFromName() + ' · ' + rows.length + '줄'
+        + (doneN ? ' 중 ' + doneN + '줄 완료' : '') + ' · ' + pupPlain(t) + ' · 눌러서 고치기'
       : '새 편지 · 편지 쓰기');
     /* 한 줄이 바뀌면 말풍선이 살짝 톡 튀어 오릅니다 (누가 새로 남긴 걸 알아채기 쉽게) */
     if (t !== lastPupShown) {
@@ -1369,21 +1398,24 @@
     /* 새 편지는 말풍선 NEW + 위쪽 안내 토스트 (이미 보던 화면에서 바뀐 경우만) */
     if (fresh && pupSeenSome) {
       pupSeenAt = at;
-      var cut = String(pupLine.text || '').replace(/\n+/g, ' ').slice(0, 24);   /* 토스트는 한 줄로 */
+      var cut = pupPlain(pupLine.text).slice(0, 24);   /* 토스트는 한 줄로 */
       showToast('💌 새 편지 · From. ' + pupFromName() + (cut ? ' · ' + cut : ''));
     }
     pupSeenSome = true;   /* 이제부터 이 화면에서 새 편지가 오면 토스트로 알려 줍니다 */
   }
 
-  /* ---- 저장: 다른 줄은 그대로 두고 pup_line 한 줄만 갈아 끼웁니다 ---- */
-  async function savePup(text) {
+  /* ---- 저장: 다른 줄은 그대로 두고 pup_line 한 줄만 갈아 끼웁니다 ----
+     keep 이 있으면 그 편지의 쓴 사람·시각을 그대로 둡니다
+     (말풍선에서 체크 표시만 바꿀 때 — 다른 가족에게 새 편지로 보이지 않게). */
+  async function savePupRaw(text, keep) {
     if (!house) return 'error';
-    var at = new Date().toISOString();
-    var byName = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    var at = (keep && keep.at) || new Date().toISOString();
+    var byName = (keep && keep.by_name) || (me && cleanName(me.display_name)) || suggestName() || '가족';
     /* 누가 썼는지(by · by_name)만 자동으로 남기고, 받는 사람은 늘 우리 가족 모두입니다. */
     var line = text ? {
-      kind: 'pup_line', text: text, by: user ? user.id : null, by_name: byName, at: at,
-      targets: 'all'
+      kind: 'pup_line', text: text,
+      by: keep ? (keep.by || null) : (user ? user.id : null),
+      by_name: byName, at: at, targets: 'all'
     } : null;
 
     function applyLocal() {
@@ -1429,47 +1461,186 @@
     }
   }
 
-  /* ---- 시트 ---- */
+  function savePup(text) { return savePupRaw(text, null); }
+  function savePupDone(text) {
+    return savePupRaw(text, pupLine ? { by: pupLine.by, by_name: pupLine.by_name, at: pupLine.at } : null);
+  }
+
+  /* 말풍선에서 체크(○/✓) 톡 — 그 줄의 '다 했어요'만 바꿔 조용히 저장합니다.
+     체크를 누를 때는 편지 시트가 열리지 않습니다 (호출하는 쪽에서 멈춥니다). */
+  function togglePupDone(i) {
+    var rows = pupParse(pupTxt());
+    if (!rows[i]) return;
+    rows[i].done = !rows[i].done;
+    var text = pupJoin(rows);
+    if (!text) return;
+    pupLine = Object.assign({}, pupLine, { text: text });
+    try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine)); } catch (e) {}
+    renderPup();
+    var fail = function () { showToast('체크를 저장하지 못했어요'); loadPup(); };
+    try {
+      savePupDone(text).then(function (st) { if (st === 'error') fail(); }, fail);
+    } catch (e) { fail(); }
+  }
+
+  /* ---- 시트: 한 줄씩 입력칸 + + 줄 추가 ---- */
+  var pupFocusIdx = 0;        /* 마지막으로 커시가 있던 줄 — 물건 넣기 칩이 여기에 들어갑니다 */
+  var PUP_LINE_EX = ['찾아서 도서관으로 와 ♡', '가방에 꼭 챙기기', '숙제 다 하고 놀기', '오늘도 사랑해 ♡'];
+
+  function pupExHtml(i) {
+    if (!i) return '예) <span class="pchip-ex">학습만화책</span> ' + esc(PUP_LINE_EX[0]);
+    return PUP_LINE_EX[i] ? '예) ' + esc(PUP_LINE_EX[i]) : '';
+  }
+
+  /* 줄 하나 — 테두리·예시·미러를 한 벌로. done 은 처음 열었을 때의 체크 상태 */
+  function pupRowNode(text, done) {
+    var row = document.createElement('div');
+    row.className = 'pupline';
+    row.setAttribute('data-done', done ? '1' : '0');
+    row.setAttribute('data-orig', text || '');   /* 처음 글 — 그대로면 체크 상태를 지킵니다 */
+    row.innerHTML = '<div class="pupfield">'
+      + '<input class="puplinp" type="text" maxlength="' + PUP_LINE_MAX + '" enterkeyhint="next"'
+      + ' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />'
+      + '<span class="pupmir" aria-hidden="true"><span class="pupmir-in"></span></span>'
+      + '<span class="pupex" aria-hidden="true"></span>'
+      + '</div>'
+      + '<button type="button" class="puprm" aria-label="줄 지우기">✕</button>';
+    var inp = row.querySelector('.puplinp');
+    if (inp) inp.value = text || '';
+    return row;
+  }
+
+  function pupRowInps() {
+    return Array.prototype.slice.call(document.querySelectorAll('#pupLines .puplinp'));
+  }
+  function pupRowTexts() {
+    return pupRowInps().map(function (inp) { return pupLineClean(inp.value); });
+  }
+
+  /* 줄 번호·삭제 버튼·예시·+줄 추가·카운터를 지금 줄 수에 맞춥니다 */
+  function refreshPupRows() {
+    var list = $('#pupLines');
+    if (!list) return;
+    var rows = Array.prototype.slice.call(list.querySelectorAll('.pupline'));
+    var n = rows.length;
+    rows.forEach(function (node, i) {
+      var rm = node.querySelector('.puprm');
+      if (rm) {
+        rm.hidden = n < 2;
+        rm.setAttribute('aria-label', (i + 1) + '번째 줄 지우기');
+      }
+      var inp = node.querySelector('.puplinp');
+      if (inp) inp.setAttribute('aria-label', '편지 ' + (i + 1) + '번째 줄');
+      var ex = node.querySelector('.pupex');
+      if (ex) ex.innerHTML = pupExHtml(i);
+      fillPupRowMirror(node);
+    });
+    var add = $('#pupAdd');
+    if (add) add.hidden = n >= PUP_LINES_MAX;
+    updatePupCount();
+    pupPickMarks();
+  }
+
+  function updatePupCount() {
+    var c = $('#pupCount');
+    if (!c) return;
+    var n = pupRowTexts().filter(function (t) { return !!t; }).length;
+    c.textContent = String(n);
+  }
+
   function paintPupSheet() {
-    var inp = $('#pupInput'), cnt = $('#pupCount'), del = $('#pupClear'), note = $('#pupLocalNote');
-    if (!inp) return;
-    inp.value = pupTxt();
-    if (cnt) cnt.textContent = String(inp.value.length);
+    var list = $('#pupLines'), del = $('#pupClear'), note = $('#pupLocalNote');
+    if (!list) return;
+    var rows = pupParse(pupTxt());
+    /* 예전에 다섯 줄 넘게 쓰인 편지가 있으면 마지막 한 칸에 모아 두고 저장할 때 글이 사라지지 않게 */
+    if (rows.length > PUP_LINES_MAX) {
+      var extra = rows.slice(PUP_LINES_MAX - 1);
+      rows = rows.slice(0, PUP_LINES_MAX - 1).concat([{
+        text: extra.map(function (r) { return r.text; }).join(' '),
+        done: false
+      }]);
+    }
+    if (!rows.length) rows = [{ text: '', done: false }];
+    list.innerHTML = '';
+    rows.slice(0, PUP_LINES_MAX).forEach(function (r) {
+      list.appendChild(pupRowNode(r.text, r.done));
+    });
     if (del) del.hidden = !pupTxt();
     if (note) note.hidden = pupReady;
     var from = $('#pupFromName');
     if (from) from.textContent = (me && cleanName(me.display_name)) || suggestName() || '가족';
+    pupFocusIdx = Math.max(0, rows.length - 1);
     renderPupPick();
-    fillPupMirror();
+    refreshPupRows();
+  }
+
+  function addPupLine() {
+    var list = $('#pupLines');
+    if (!list) return;
+    if (list.querySelectorAll('.pupline').length >= PUP_LINES_MAX) return;
+    var node = pupRowNode('', false);
+    list.appendChild(node);
+    refreshPupRows();
+    var inp = node.querySelector('.puplinp');
+    if (inp) { try { inp.focus(); } catch (e) {} }
+  }
+
+  function delPupLine(node) {
+    var list = $('#pupLines');
+    if (!list || !node) return;
+    var all = Array.prototype.slice.call(list.querySelectorAll('.pupline'));
+    if (all.length <= 1) return;
+    var idx = Math.max(0, all.indexOf(node));
+    node.parentNode.removeChild(node);
+    refreshPupRows();
+    var after = list.querySelectorAll('.pupline');
+    var target = after[Math.max(0, Math.min(idx, after.length - 1))];
+    if (target) { var inp = target.querySelector('.puplinp'); if (inp) try { inp.focus(); } catch (e) {} }
+  }
+
+  /* 지금 시트에 쓰인 줄들 — 처음 글 그대로면 체크를 지키고, 고쳤으면 새 줄로(체크 풀림) */
+  function readPupRows() {
+    return Array.prototype.map.call(document.querySelectorAll('#pupLines .pupline'), function (node) {
+      var inp = node.querySelector('.puplinp');
+      var v = inp ? pupLineClean(inp.value) : '';
+      var done = node.getAttribute('data-done') === '1' && v === (node.getAttribute('data-orig') || '');
+      return { text: v, done: done };
+    }).filter(function (r) { return !!r.text; });
   }
 
   /* ---- 물건 넣기 칩 — 우리 집에 등록된 물건을 톡 누르면 입력칸에 '물건 이름만' 들어갑니다.
      방·상세 위치는 칩 오른쪽에 작게 보여 주기만 하고, 편지 본문에는 이름만 깔끔히 넣습니다. ---- */
   function pupItemText(it) {
     var nm = (it && it.name) ? String(it.name).replace(/\s+/g, ' ').trim() : '';
-    return nm.slice(0, PUP_MAX);
+    return nm.slice(0, PUP_LINE_MAX);
   }
 
   function renderPupPick() {
     var wrap = $('#pupPickWrap'), row = $('#pupPick');
     if (!wrap || !row) return;
-    var list = items.slice().sort(byCreated);
+    /* 물건 이름만 — 같은 이름이 여러 방에 있어도 한 번만 */
+    var seen = {}, list = [];
+    items.slice().sort(byCreated).forEach(function (it) {
+      var nm = (it && it.name) ? String(it.name).replace(/\s+/g, ' ').trim() : '';
+      if (!nm || seen[nm]) return;
+      seen[nm] = 1;
+      list.push(it);
+    });
     if (!list.length) { wrap.hidden = true; row.innerHTML = ''; return; }
     wrap.hidden = false;
     row.innerHTML = list.map(function (it) {
       return '<button type="button" class="pchip" data-pupitem="' + esc(it.id) + '" aria-pressed="false"'
         + ' aria-label="' + esc(it.name) + ' 편지에 넣기">'
-        + '<span class="pc-nm">' + esc(it.name) + '</span>'
-        + '<span class="pc-rm">' + esc(roomName(it.room_id)) + '</span></button>';
+        + '<span class="pc-nm">' + esc(it.name) + '</span></button>';
     }).join('');
     pupPickMarks();
   }
 
-  /* 입력칸에 들어있는 물건은 칩을 켜 둔다 (사용자가 지우면 저절로 꺼짐) */
+  /* 어느 줄에든 들어있는 물건은 칩을 켜 둔다 (사용자가 지우면 저절로 꺼짐) */
   function pupPickMarks() {
-    var row = $('#pupPick'), inp = $('#pupInput');
-    if (!row || !inp) return;
-    var val = String(inp.value || '');
+    var row = $('#pupPick');
+    if (!row) return;
+    var val = pupRowTexts().join('\n');
     Array.prototype.forEach.call(row.querySelectorAll('.pchip'), function (b) {
       var it = findItem(b.getAttribute('data-pupitem'));
       var txt = it ? pupItemText(it) : '';
@@ -1479,22 +1650,33 @@
     });
   }
 
-  /* 칩을 누르면 입력칸으로 — 이미 쓴 말이 있으면 뒤에 붙이고(40자), 안 들어가면 물건 문구만 */
+  /* 칩을 누르면 마지막으로 커시가 있던 줄(없으면 마지막 줄)의 커시 자리에 이름만 —
+     앞뒤로 한 칸씩 띄워 붙이고, 그 줄이 32자로 차면 잘립니다. */
   function pupPickTap(id) {
-    var it = findItem(id), inp = $('#pupInput');
-    if (!it || !inp) return;
+    var it = findItem(id);
+    if (!it) return;
     var t = pupItemText(it);
     if (!t) return;
-    var cur = String(inp.value || '').trim();
-    var next = cur ? cur + ' ' + t : t;
-    if (next.length > PUP_MAX) next = t;
-    inp.value = next.slice(0, PUP_MAX);
-    var c = $('#pupCount');
-    if (c) c.textContent = String(inp.value.length);
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#pupLines .pupline'));
+    if (!rows.length) return;
+    var idx = Math.max(0, Math.min(pupFocusIdx, rows.length - 1));
+    var inp = rows[idx].querySelector('.puplinp');
+    if (!inp) return;
+    var val = String(inp.value || '');
+    var st = (inp.selectionStart == null) ? val.length : inp.selectionStart;
+    var en = (inp.selectionEnd == null) ? st : inp.selectionEnd;
+    var pre = val.slice(0, st), post = val.slice(en);
+    var lead = (pre && !/[\s]$/.test(pre)) ? ' ' : '';
+    var tail = (post && !/^[\s,.!?~♡]/.test(post)) ? ' ' : '';
+    var next = (pre + lead + t + tail + post).slice(0, PUP_LINE_MAX);
+    inp.value = next;
+    var caret = Math.min(next.length, (pre + lead + t).length);
+    try { inp.focus(); inp.setSelectionRange(caret, caret); } catch (e) {}
+    pupFocusIdx = idx;
+    fillPupRowMirror(rows[idx]);
+    updatePupCount();
     pupPickMarks();
-    fillPupMirror();
-    try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
-    setTimeout(pupMirrorScroll, 0);   /* 커서 끝으로 밀린 입력칸에 미러도 맞춤 */
+    setTimeout(function () { syncPupRowScroll(inp); }, 0);   /* 커시 끝으로 밀린 줄에 미러도 맞춤 */
   }
 
   function openPupSheet() {
@@ -1505,11 +1687,11 @@
     pupKeyboardFit();
     markPupRead();     /* 열어 봤으니 내게 온 새 편지는 읽음 */
     setTimeout(function () {
-      var inp = $('#pupInput');
+      var inps = pupRowInps();
+      var inp = inps[Math.min(pupFocusIdx, inps.length - 1)];
       if (!inp) return;
       try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
-      pupFitInput();          /* 저장된 편지가 두세 줄이면 입력칸도 그만큼 */
-      pupMirrorScroll();      /* 커서 끝으로 밀린 입력칸에 미러도 맞춤 */
+      fillPupRowMirror(inp.closest ? inp.closest('.pupline') : null);
     }, 340);
   }
 
@@ -1549,7 +1731,7 @@
       target_user_ids: 'all',   /* 같은 집 다른 가족 모두 (쓴 사람 폰은 서버가 뺍니다) */
       notice_at: pupLine.at,
       from_name: pupFromName(),
-      text: String(pupLine.text).replace(/\n+/g, ' ').slice(0, 60)   /* 알림은 한 줄로 */
+      text: pupPlain(pupLine.text).slice(0, 90)   /* 알림은 한 줄로 */
     };
     /* 서버가 편지 알림을 아는지 먼저 dryRun 으로 확인합니다.
        (예전 함수가 아직 올라가 있으면 옛 쪽지 알림이 나갈 수 있어, 편지 제목이 확인될 때만 보냅니다.) */
@@ -1570,9 +1752,14 @@
   }
 
   async function submitPup() {
-    var inp = $('#pupInput');
-    var v = pupClean((inp && inp.value) || '');
-    if (!v) { showToast('편지 내용을 적어 주세요'); if (inp) inp.focus(); return; }
+    var rows = readPupRows();
+    if (!rows.length) {
+      showToast('편지 내용을 적어 주세요');
+      var first = pupRowInps()[0];
+      if (first) { try { first.focus(); } catch (e) {} }
+      return;
+    }
+    var v = pupJoin(rows);
     var saveBtn = $('#pupSave');
     if (saveBtn) saveBtn.disabled = true;
     try {
@@ -4386,9 +4573,16 @@
     /* 마당 멍멍이 말풍선 — 누르면 한 줄 쓰기 */
     var pupBtn = $('#pupNote');
     if (pupBtn) {
-      /* 말풍선 안 물건 칩 — 톡 누르면 그 물건의 자세한 위치가 바로 열립니다.
-         칩 바깥(말풍선 나머지)을 누를 때만 편지 쓰기 시트가 열리도록 여기서 멈춥니다. */
+      /* 말풍선 안 — 줄 왼쪽 동그란 체크를 톡 누르면 그 줄만 ○ ↔ ✓ (시트는 열지 않음),
+         물건 칩을 톡 누르면 그 물건의 자세한 위치가 열립니다. 둘 다 아닌 나머지를 누를 때만 편지 쓰기. */
       pupBtn.addEventListener('click', function (e) {
+        var ck = e.target && e.target.closest ? e.target.closest('[data-pupck]') : null;
+        if (ck) {
+          e.preventDefault();
+          e.stopPropagation();
+          togglePupDone(parseInt(ck.getAttribute('data-pupck'), 10) || 0);
+          return;
+        }
         var chip = e.target && e.target.closest ? e.target.closest('[data-pupopen]') : null;
         if (chip) {
           e.preventDefault();
@@ -4421,34 +4615,82 @@
         if (b) pupPickTap(b.getAttribute('data-pupitem'));
       });
     }
-    var pupInp = $('#pupInput');
-    if (pupInp) {
-      /* 키보드가 올라오면 시트를 그만큼 위로 */
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', pupKeyboardFit);
-        window.visualViewport.addEventListener('scroll', pupKeyboardFit);
-      }
-      window.addEventListener('resize', function () { pupKeyboardFit(); pupFitInput(); });
-      pupInp.addEventListener('input', function (e) {
-        var c = $('#pupCount');
-        if (c) c.textContent = String(pupInp.value.length);
+    /* ---- 편지 줄 입력 (한 줄씩 · 최대 네 줄) ---- */
+    var pupLines = $('#pupLines');
+    if (pupLines) {
+      var pupNodeOf = function (el) { return (el && el.closest) ? el.closest('.pupline') : null; };
+      /* 글을 쓰면 그 줄의 미러(물건 칩)·예시·카운터를 다시 */
+      pupLines.addEventListener('input', function (e) {
+        var node = pupNodeOf(e.target);
+        if (!node) return;
+        var target = e.target;
+        var f = node.querySelector('.pupfield');
+        if (f && target && target.classList && target.classList.contains('puplinp')) {
+          /* 조합 중이면 네이티브 글자, 끝나면 다시 미러 — 어느 쪽이든 글자가 사라지지 않게 */
+          f.classList.toggle('composing', !!(e && e.isComposing));
+        }
+        fillPupRowMirror(node);
+        updatePupCount();
         pupPickMarks();
-        /* 조합 중이면 네이티브 글자, 끝나면 다시 미러 — 어느 쪽이든 글자가 사라지지 않게 */
-        var f = $('#pupField');
-        if (f && e) f.classList.toggle('composing', !!e.isComposing);
-        fillPupMirror();
       });
       /* 한글 조합 중에는 미러를 잠시 숨기고 네이티브 글자를 그대로 (조합 중 글자가 안 흔들리게) */
-      pupInp.addEventListener('compositionstart', function () { pupComposing(true); });
-      pupInp.addEventListener('compositionend', function () { pupComposing(false); });
+      pupLines.addEventListener('compositionstart', function (e) {
+        var node = pupNodeOf(e.target), f = node && node.querySelector('.pupfield');
+        if (f) f.classList.add('composing');
+      });
+      pupLines.addEventListener('compositionend', function (e) {
+        var node = pupNodeOf(e.target), f = node && node.querySelector('.pupfield');
+        if (f) f.classList.remove('composing');
+        fillPupRowMirror(node);
+      });
+      /* 어느 줄에 커시가 있는지 — 물건 넣기 칩은 여기에 들어갑니다 */
+      pupLines.addEventListener('focusin', function (e) {
+        var all = Array.prototype.slice.call(pupLines.querySelectorAll('.pupline'));
+        pupFocusIdx = Math.max(0, all.indexOf(pupNodeOf(e.target)));
+        var node = pupNodeOf(e.target);
+        if (node) setTimeout(function () {
+          var inp = node.querySelector('.puplinp');
+          if (inp) syncPupRowScroll(inp);
+        }, 0);
+      });
       /* 입력칸이 밀리면 미러도 같은 만큼 따라 — 글자와 커서가 계속 겹치게 */
-      pupInp.addEventListener('scroll', pupMirrorScroll);
-      pupInp.addEventListener('focus', function () { setTimeout(pupMirrorScroll, 0); });
-      pupInp.addEventListener('click', pupMirrorScroll);
-      pupInp.addEventListener('keyup', pupMirrorScroll);
-      /* 여기서 Enter 는 줄바꿈 — 보내기는 💌 보내기 버튼으로만 (여러 줄 편지) */
+      ['scroll', 'click', 'keyup'].forEach(function (ev) {
+        pupLines.addEventListener(ev, function (e) {
+          var node = pupNodeOf(e.target);
+          if (!node) return;
+          var inp = node.querySelector('.puplinp');
+          if (inp) syncPupRowScroll(inp);
+        });
+      });
+      /* Enter 는 다음 줄로 (마지막 줄이면 한 줄 더, 네 줄이면 그대로) — 보내기는 💌 보내기 버튼으로만 */
+      pupLines.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        var rows = Array.prototype.slice.call(pupLines.querySelectorAll('.pupline'));
+        var i = rows.indexOf(pupNodeOf(e.target));
+        if (i < 0) return;
+        if (i + 1 < rows.length) {
+          var next = rows[i + 1].querySelector('.puplinp');
+          if (next) { try { next.focus(); next.setSelectionRange(next.value.length, next.value.length); } catch (er) {} }
+        } else if (rows.length < PUP_LINES_MAX) {
+          addPupLine();
+        }
+      });
+      /* 줄 지우기 ✕ */
+      pupLines.addEventListener('click', function (e) {
+        var rm = (e.target && e.target.closest) ? e.target.closest('.puprm') : null;
+        if (rm) { e.preventDefault(); delPupLine(rm.closest('.pupline')); }
+      });
     }
-    /* 앱으로 돌아오면 가족이 남긴 한 줄을 다시 받아요 */
+    var pupAddBtn = $('#pupAdd');
+    if (pupAddBtn) pupAddBtn.addEventListener('click', addPupLine);
+    /* 폰에서 키보드가 올라오면 시트를 그만큼 위로 */
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', pupKeyboardFit);
+      window.visualViewport.addEventListener('scroll', pupKeyboardFit);
+    }
+    window.addEventListener('resize', function () { pupKeyboardFit(); fillPupMirror(); });
+    /* 앱으로 돌아오면 가족이 남긴 편지를 다시 받아요 */
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && house) loadPup();
     });
