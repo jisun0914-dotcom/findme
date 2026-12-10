@@ -173,10 +173,6 @@ h1,h2,h3{margin:0;font-family:var(--font-d);font-weight:400;letter-spacing:-.3px
 .house .spar-cap{fill:var(--spar-cap)}
 .house .spar-wing{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;transform-box:fill-box;transform-origin:26% 96%;animation:sparFlap 1.9s ease-in-out infinite}
 .house .spar-wing.far{fill:var(--spar-cap);transform-origin:78% 96%;animation-delay:-.5s}
-/* 지붕에 앉은 새는 날개를 접고 있어서 파닥임 없이 */
-.house .spar-wing.fold{fill:var(--spar-wing);transform-origin:50% 50%;animation:none}
-.house .spar-leg{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round}
-.house .spar-shadow{fill:var(--ink);opacity:.1}
 .house .spar-feather{fill:none;stroke:var(--ink);stroke-width:1;opacity:.3;stroke-linecap:round}
 .house .spar-tail{fill:var(--spar-wing);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
 .house .spar-tail2{fill:var(--spar-cap);stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round}

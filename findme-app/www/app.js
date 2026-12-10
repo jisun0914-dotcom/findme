@@ -893,7 +893,7 @@
   var ROOF_DY=EAVE_Y-ROOF_K*ROOF_Y0;   /* 7.2 — 처마 아래(y=112)를 y=80 으로 올리는 이동값 */
   var ROOF_XF='translate(0,'+ROOF_DY.toFixed(2)+') scale(1,'+ROOF_K+')';
   /* 지붕 위 하늘 여백 — 새(#pupNote) 말풍선이 들어가는 자리.
-     viewBox 위쪽으로 SKY_H 만큼 하늘을 더 두고, 새는 왼쪽 지붕 경사 위, 말풍선은 그 위 하늘에 놓습니다.
+     viewBox 위쪽으로 SKY_H 만큼 하늘을 더 두고, 새는 왼쪽 처마 위 하늘, 말풍선은 오른쪽 위 하늘에 놓습니다.
      (지붕·굴뚝·구름 그림 좌표는 그대로라 처마 위치와 벽 연결은 예전과 같습니다)
      하늘은 '두 줄 + From.' 말풍선이 다 들어가는 만큼만 — 폭마다 다시 잡습니다 (skyHeight). */
   var SKY_H = 0, TOP_VB_H = 0;
@@ -908,14 +908,9 @@
     if (w <= 380) return 74;
     return 72;
   }
-  /* 지붕 위 실제 경사선 — 처마 (8,80) → 꼭대기 (170,13.05). 새의 발이 이 선에 닿습니다. */
-  var ROOF_EAVE_PT = { x: 8, y: 112 * ROOF_K + ROOF_DY };
-  var ROOF_APEX_PT = { x: 170, y: 9 * ROOF_K + ROOF_DY };
-  var ROOF_SLOPE = (ROOF_APEX_PT.y - ROOF_EAVE_PT.y) / (ROOF_APEX_PT.x - ROOF_EAVE_PT.x);
-  function roofLineY(x){ return ROOF_EAVE_PT.y + ROOF_SLOPE * (x - ROOF_EAVE_PT.x); }
-  /* 새는 왼쪽 경사 위, 꼭대기에서 조금 내려온 자리에 앉습니다 (단위는 viewBox) */
-  var BIRD_X = 118, BIRD_SC = 1;
-  function birdFeetY(){ return roofLineY(BIRD_X); }
+  /* 새는 왼쪽 처마 위 하늘 — 왼쪽 여백에 닿지 않는 선에서 최대한 왼쪽 (단위는 viewBox).
+     왼쪽 처마 꼭짓점(8, 80)보다 위, 지붕 경사(그 x에서 y≈72)와는 15단위쯤 떨어져 날아갑니다. */
+  var BIRD_X = 27, BIRD_Y = 48, BIRD_SC = 1.02;
   function cloudPuff(x,y,sc){
     return '<g class="cloud" transform="translate('+x+','+y+') scale('+sc+')">'
       +'<ellipse cx="0" cy="0" rx="17" ry="8.5"/><ellipse cx="13" cy="4" rx="12" ry="6.5"/>'
@@ -953,35 +948,32 @@
       +'<g transform="translate(4,-33)"><g class="pup-heart"><path d="M0 .4C-.9 -1.7 -3.7 -1.9 -3.7 .3c0 1.9 2.5 3.3 3.7 4.4C1.2 3.6 3.7 2.2 3.7 .3 3.7 -1.9 .9 -1.7 0 .4Z" fill="var(--accent)"/></g></g>'
       +'</g>';
   }
-  /* 왼쪽 지붕 경사면에 앉은 참새 — 날개를 접고, 두 발을 경사선에 딛고, 부리는 오른쪽(말풍선 쪽)을 봅니다.
-     (0,0)은 두 발 사이의 지붕 위 점이라, 부르는 쪽에서 새의 발자리를 정하면 그대로 앉습니다. */
-  function sparrowPerchArt(x,y,s){
+  /* 왼쪽 처마 위 하늘을 포르르 날아가는 참새 — 날개를 펼치고 살짝 날갯짓합니다.
+     (x,y)는 몸통 가운데, 오른쪽(집·말풍선 쪽)을 보고 날아가요. */
+  function sparrowArt(x,y,s){
     s = s || 1;
-    return '<g class="sparrow perched" transform="translate('+x+','+y+') scale('+s+')">'
-      /* 지붕 위 옅은 그림자 — 경사선을 따라 */
-      +'<g transform="rotate(-22.4)"><ellipse class="spar-shadow" cx="-2.4" cy="2" rx="12.6" ry="2.6"/></g>'
-      /* 두 다리 — 왼발이 조금 아래(경사), 발가락은 앞뒤로 */
-      +'<path class="spar-leg" d="M-2.4 -5.2L-2.9 .9M2.5 -5.4L3 -1.6"/>'
-      +'<path class="spar-leg" d="M-5.2 1.2h3.8M1.5 -1.9h3.8"/>'
-      /* 꼬리 — 경사를 따라 뒤(왼쪽 아래)로 */
-      +'<path class="spar-tail" d="M-7.4 -12C-12.2 -11.2 -16.4 -8.4 -19 -4.2C-15.2 -6 -11.4 -7.4 -7.8 -8Z"/>'
-      +'<path class="spar-tail2" d="M-7.2 -9.2C-10.8 -8.8 -14.2 -7.2 -16.8 -4.6C-13.4 -5.4 -10.4 -6 -7.6 -6.2Z"/>'
-      /* 몸통 */
-      +'<ellipse class="spar-body" cx="0" cy="-13" rx="9.4" ry="8.4" transform="rotate(-10)"/>'
-      /* 배 — 크림색 */
-      +'<path class="spar-belly" d="M-5.6 -9.4C-5.2 -13 -1.2 -15 3 -14.4C5 -11 4.4 -7.8 1.4 -6.4C-1 -5.2 -4.2 -6.2 -5.6 -9.4Z"/>'
-      /* 접은 날개 — 몸 옆에 포개 */
-      +'<path class="spar-wing fold" d="M-6.4 -16.2C-2 -19.8 4.4 -18.8 6.4 -14.8C7.8 -12 5.2 -9.2 1.6 -8.8C-2.2 -8.4 -7 -11.4 -6.4 -16.2Z"/>'
-      +'<path class="spar-feather" d="M-2.6 -15.8C-.4 -14 1.6 -12.2 3 -10.2"/>'
-      +'<path class="spar-feather" d="M-.4 -17.4C1.8 -15.6 3.4 -13.6 4.4 -11.4"/>'
-      /* 머리 · 갈색 이마 · 볼 · 부리 · 눈 */
-      +'<circle class="spar-body" cx="7.2" cy="-20.4" r="6.4"/>'
-      +'<ellipse class="spar-cap" cx="7.6" cy="-23.8" rx="5.4" ry="2.9"/>'
-      +'<circle class="spar-cheek" cx="4.8" cy="-17.2" r="2.05"/>'
-      +'<path class="spar-beak" d="M12.8 -21.4L18 -20L12.8 -18.4Z"/>'
-      +'<circle class="spar-ink" cx="9" cy="-22" r="1.85"/>'
-      +'<circle class="spar-glint" cx="8.5" cy="-22.8" r=".58"/>'
-      +'</g>';
+    return '<g class="sparrow" transform="translate('+x+','+y+') scale('+s+')">'
+      +'<g class="spar-bob">'
+        /* 먼 쪽 날개 — 몸 뒤에서 살짝 */
+        +'<path class="spar-wing far" d="M-2.6 -3.6C-5 -8 -8.2 -11.6 -11.4 -13.8C-13 -15 -14.2 -13.4 -12.8 -11.8C-9.8 -8 -6.6 -4.8 -3.4 -2.2Z"/>'
+        /* 꼬리 — 뒤로 길게 */
+        +'<path class="spar-tail" d="M-7 -2.4C-11 -4 -14.4 -6.2 -17.2 -8.8C-14 -7.6 -10.8 -6.4 -8 -5C-7.4 -4.2 -7 -3.4 -7 -2.4Z"/>'
+        +'<path class="spar-tail2" d="M-7 -0.8C-10.6 -1.8 -13.8 -3.2 -16.4 -5C-13.4 -4.2 -10.4 -3.4 -7.8 -2.8Z"/>'
+        /* 몸통 */
+        +'<ellipse class="spar-body" cx="0" cy="0" rx="9.6" ry="7.2" transform="rotate(-14)"/>'
+        /* 배 — 크림색 */
+        +'<path class="spar-belly" d="M-6 1C-5 -2.6 -1 -4.6 3.4 -4C5.6 -0.6 4.6 3 1.6 4.6C-1 5.8 -4.4 4.6 -6 1Z"/>'
+        /* 가까운 날개 — 위로 활짝 */
+        +'<path class="spar-wing" d="M-1 -5C0 -10 1.6 -15 4 -18.6C5.4 -20.8 8 -20.6 8.6 -18.4C9.4 -14 7 -8.4 3 -4.4C2 -3.4 0 -4 -1 -5Z"/>'
+        +'<path class="spar-feather" d="M2.6 -8C4.4 -10.6 5.8 -13.4 6.6 -16"/>'
+        /* 머리 · 갈색 이마 · 볼 · 부리 · 눈 */
+        +'<circle class="spar-body" cx="8.4" cy="-5.4" r="6.4"/>'
+        +'<ellipse class="spar-cap" cx="8.8" cy="-8.8" rx="5.4" ry="3"/>'
+        +'<circle class="spar-cheek" cx="6.2" cy="-2.8" r="2.1"/>'
+        +'<path class="spar-beak" d="M14.3 -6.5L19.4 -5.1L14.3 -3.4Z"/>'
+        +'<circle class="spar-ink" cx="10.4" cy="-7" r="1.9"/>'
+        +'<circle class="spar-glint" cx="9.8" cy="-7.8" r=".6"/>'
+      +'</g></g>';
   }
 
   /* 지도 위쪽 그림 — 하늘 구름·굴뚝 연기·기와지붕 (방 칸은 HTML 로 그립니다) */
@@ -991,10 +983,9 @@
       +'<linearGradient id="eaveGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ink);stop-opacity:.14"/><stop offset="1" style="stop-color:var(--ink);stop-opacity:0"/></linearGradient>'
       +'<clipPath id="roofClip"><path d="'+ROOF_D+'"/></clipPath>'
       +'</defs>');
-    /* 구름 */
-    out.push(cloudPuff(44,40,0.85));
+    /* 구름 — 왼쪽 하늘은 날아가는 새와 생각 점 자리라 비워 두고, 오른쪽과 왼쪽 아래 처마 위에만 */
     out.push(cloudPuff(312,32,0.7));
-    out.push(cloudPuff(28,62,0.5));
+    out.push(cloudPuff(28,66,0.5));
     /* 굴뚝 연기 — 낮아진 굴뚝 끝 바로 위에서 피어오릅니다 */
     out.push('<circle class="smoke" cx="268" cy="18" r="4.4"/>');
     out.push('<circle class="smoke s2" cx="278" cy="11" r="3.4"/>');
@@ -1021,10 +1012,11 @@
     out.push('</g>');
     /* 처마 그늘 */
     out.push('<rect class="eaveshadow" x="26" y="'+(EAVE_Y+6.5)+'" width="288" height="8" rx="3"/>');
-    /* 지붕 왼쪽 경사 위에 앉은 참새 — 두 발이 지붕 선에 닿습니다 */
-    out.push(sparrowPerchArt(BIRD_X, birdFeetY(), BIRD_SC));
-    /* 생각 말풍선 점 — 새 머리에서 말풍선 왼쪽 아래로 (자리는 layoutPupDots 가 잽니다) */
-    out.push('<g class="pup-dots"><circle r="2.2"/><circle r="3.1"/></g>');
+    /* 왼쪽 처마 위 하늘을 날아가는 참새 — 말풍선과는 대각선으로 시원하게 떨어집니다 */
+    out.push(sparrowArt(BIRD_X, BIRD_Y, BIRD_SC));
+    /* 생각 점 — 새 날개 위 빈 하늘에서 말풍선 왼쪽 아래로 (자리는 layoutPupDots 가 잽니다.
+       첫 그리기 전에는 390 폭 기준 자리에 두어 깜빡이지 않게) */
+    out.push('<g class="pup-dots"><circle cx="55.4" cy="12.3" r="2.9"/><circle cx="74" cy="-3.8" r="4.4"/></g>');
     return out.join('');
   }
 
@@ -1538,19 +1530,23 @@
     var by = -SKY_H + (br.bottom - tr.top) * k;                        /* 말풍선 아래 */
     var R = (br.height * k) / 2;                                       /* 알약 왼쪽 반원 중심 y */
     var cx0 = bx + R, cy0 = by - R;                                    /* 왼쪽 아래 모서리(반원 중심) */
-    /* 새 부리·눈썹 바로 위에서 말풍선 왼쪽 아래를 향해 대각선으로 —— 말풍선 아래 5단위 지나는 점에 큰 점 */
-    var ax = BIRD_X + 15, ay = birdFeetY() - 23;
-    var ty = by + 5.2;
+    /* 새 날개 끝 바로 위 빈 하늘에서 말풍선 왼쪽 아래를 향해 대각선으로 —
+       큰 점은 말풍선 아래 변에서 9단위 떨어진 자리, 작은 점은 그 42% 지점.
+       좁은 폰에서도 점이 작아 보이지 않게 반지름은 화면 px 기준으로 최소값을 둡니다. */
+    var upx = 340 / tr.width;                    /* viewBox 단위 → 화면 px */
+    var r1 = Math.max(2.9, 2.6 * upx), r2 = Math.max(4.4, 4.0 * upx);
+    var ax = BIRD_X + 15, ay = BIRD_Y - 26;      /* 새 날개 끝(y-21)보다 5단위 위 */
+    var ty = by + 9 + r2;                        /* 큰 점 중심 — 위 끝이 말풍선 아래 9단위 */
     var t = (cy0 - ay) ? (ty - ay) / (cy0 - ay) : 0.5;
-    t = Math.max(0.22, Math.min(0.78, t));
+    t = Math.max(0.2, Math.min(0.8, t));
     var dx2 = ax + (cx0 - ax) * t, dy2 = ay + (cy0 - ay) * t;
     var set = function (c, x, y, r) {
       c.setAttribute('cx', x.toFixed(2));
       c.setAttribute('cy', y.toFixed(2));
       c.setAttribute('r', r);
     };
-    set(cs[0], ax + (dx2 - ax) * 0.42, ay + (dy2 - ay) * 0.42, 2.3);
-    set(cs[1], dx2, dy2, 3.3);
+    set(cs[0], ax + (dx2 - ax) * 0.42, ay + (dy2 - ay) * 0.42, r1.toFixed(2));
+    set(cs[1], dx2, dy2, r2.toFixed(2));
   }
 
 
