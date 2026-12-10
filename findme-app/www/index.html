@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261210-08" />
+<link rel="stylesheet" href="styles.css?v=20261210-09" />
 <meta name="description" content="“엄마, 줄넘기 어딨어?” 아이가 준비물·장난감을 스스로 찾고, 엄마 아빠는 마당 강아지에게 한 줄만 남기면 돼요. 사진 AI 등록·말로 찾기·가족 지도." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -477,16 +477,14 @@
     <div class="puphead">
       <span class="pupfrom"><span class="pupfrom-lab">From.</span> <b id="pupFromName">가족</b><span class="pupfrom-me" id="pupFromMe">나</span></span>
     </div>
-    <p class="pupsub">지붕 위 새가 아이에게 전해요. 짧게 한 줄!</p>
-    <!-- 입력칸 — 비어 있을 땐 예시를 알약 칩 모양으로 겹쳐 보여 주고(한글 키보드는 네이티브 input 그대로),
-         쓴 글은 바로 아래 '미리보기' 줄에 말풍선처럼 칩으로 그립니다. -->
+    <p class="pupsub">지붕 위 새가 아이에게 전해요. 두세 줄도 좋아요</p>
+    <!-- 입력칸 — 한 줄·여러 줄 모두. 한글 키보드 조합이 깨지지 않게 입력은 네이티브 textarea 그대로 두고,
+         그 글자만 투명하게 둔 뒤 바로 뒤 미러 레이어(#pupMir)에 똑같은 자리로 그리고,
+         우리 집 물건 이름만 그 안에서 바로 알약 칩으로 보입니다. -->
     <div class="pupfield" id="pupField">
-      <input class="inp" id="pupInput" maxlength="40" placeholder="" aria-label="편지 내용" />
+      <textarea class="inp" id="pupInput" rows="2" maxlength="60" placeholder="" enterkeyhint="enter" aria-label="편지 내용"></textarea>
+      <span class="pupmir" id="pupMir" aria-hidden="true"></span>
       <span class="pupex" id="pupEx" aria-hidden="true">예) <span class="pchip-ex">학습만화책</span> 찾아서 도서관으로 와 ♡</span>
-    </div>
-    <div class="pupview" id="pupView" hidden>
-      <span class="pupview-lab">미리보기</span>
-      <span class="pupview-txt" id="pupViewTxt"></span>
     </div>
     <!-- 우리 집 물건을 편지에 넣기 — 물건이 있을 때만 보입니다 -->
     <div class="pupick" id="pupPickWrap" hidden>
@@ -495,7 +493,7 @@
     </div>
     <div class="pupmeta">
       <span class="pupnote-local" id="pupLocalNote" hidden>지금은 이 기기에만 저장돼요</span>
-      <span class="pupcount"><span id="pupCount">0</span>/40</span>
+      <span class="pupcount"><span id="pupCount">0</span>/60</span>
     </div>
     <div class="puprow">
       <button type="button" class="btn ghost" id="pupClear">지우기</button>
@@ -515,6 +513,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261210-08"></script>
+<script src="app.js?v=20261210-09"></script>
 </body>
 </html>

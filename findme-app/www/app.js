@@ -1093,7 +1093,7 @@
        예전 공지·퀘스트 줄은 건드리지 않고 그대로 둡니다. targets 가 없는 예전 줄은 '우리가족'으로 읽습니다.
      · 표가 없거나 로그인 전이면 이 기기(localStorage)에만 저장합니다. */
   var PUP_DEFAULT = '아이에게 한 줄 남겨 보세요';
-  var PUP_MAX = 40;
+  var PUP_MAX = 60;      /* 여러 줄 편지 — 두세 줄까지 (말풍선에서도 잘리지 않게) */
   var pupNew = false;       /* 내게 온 새 편지 (아직 안 읽음) */
   var pupSeenAt = '';       /* 새 편지 토스트를 이미 띄운 at */
   var pupSeenSome = false;  /* 이번에 집에 들어온 뒤 편지를 한 번이라도 본 적 있는지 (첫 화면 토스트 방지) */
@@ -1188,11 +1188,25 @@
     return out;
   }
 
-  function pupBubbleHtml(t, prev) {
+  function pupBubbleHtml(t) {
+    var segs = pupSegments(t, PUP_CHIP_MAX), out = '';
+    segs.forEach(function (sg) {
+      if (!sg.it) { out += esc(sg.t).replace(/\n/g, '<br>'); return; }
+      out += '<span class="pchip-in ' + mcOfColor(byColorOf(sg.it)) + '"'
+        + ' data-pupopen="' + esc(sg.it.id) + '"'
+        + ' aria-label="' + esc(sg.t) + ' 위치 보기">' + esc(sg.t) + '</span>';
+    });
+    return out;
+  }
+
+  /* ---- 문구를 [일반 글자, 물건 칩, 일반 글자, ...] 조각으로 나눕니다 (말풍선·입력칸 미러 공용) ---- */
+  function pupSegments(t, cap) {
     var s = String(t || '');
+    var segs = [], buf = '';
+    if (!s) return segs;
     var cand = pupChipList();
-    if (!s || !cand.length) return esc(s);
-    var out = '', buf = '', n = 0, i = 0, cap = prev ? 8 : PUP_CHIP_MAX;
+    if (!cand.length) return [{ t: s }];
+    var n = 0, i = 0;
     while (i < s.length) {
       var hit = null;
       if (n < cap) {
@@ -1202,32 +1216,69 @@
         }
       }
       if (hit) {
-        if (buf) { out += esc(buf); buf = ''; }
-        /* 미리보기(prev)에서는 누를 곳이 없는 칩 — 쓰기 시트 안에서만 쓰입니다 */
-        out += '<span class="pchip-in ' + mcOfColor(byColorOf(hit.it)) + (prev ? ' pc-view' : '') + '"'
-          + (prev ? '' : ' data-pupopen="' + esc(hit.it.id) + '"')
-          + ' aria-label="' + esc(hit.nm) + (prev ? '' : ' 위치 보기') + '">' + esc(hit.nm) + '</span>';
+        if (buf) { segs.push({ t: buf }); buf = ''; }
+        segs.push({ it: hit.it, t: hit.nm });
         n++; i += hit.nm.length;
       } else {
         buf += s.charAt(i); i++;
       }
     }
-    if (buf) out += esc(buf);
+    if (buf) segs.push({ t: buf });
+    return segs;
+  }
+
+  /* ---- 입력칸 안 미러 — 쓴 글을 입력칸과 똑같은 자리에 그리고, 물건 이름만 알약 칩으로.
+     네이티브 textarea 값은 건드리지 않아 한글 조합이 안전하고, 칩은 배경·그림자만이라
+     글자 폭이 밀리지 않아 커서와 글자가 정확히 겹칩니다. 비면 예시(#pupEx)가 그대로 보입니다. */
+  function pupMirrorHtml(t) {
+    var segs = pupSegments(t, 8), out = '';
+    segs.forEach(function (sg) {
+      if (!sg.it) { out += esc(sg.t); return; }
+      out += '<span class="pchip-mir ' + mcOfColor(byColorOf(sg.it)) + '">' + esc(sg.t) + '</span>';
+    });
     return out;
   }
 
-  /* ---- 보내기 전 미리보기 — 입력칸에 쓴 그대로를 말풍선처럼 알약 칩으로 그립니다.
-     한글 조합이 깨지지 않게 네이티브 input 값은 건드리지 않고 따로 그립니다.
-     비어 있으면 미리보기 줄을 숨기고 입력칸에는 칩 모양 예시가 그대로 보입니다. */
-  function renderPupPreview() {
-    var inp = $('#pupInput'), view = $('#pupView'), tx = $('#pupViewTxt'), field = $('#pupField');
+  /* 입력칸이 가로로 스크롤되면 미러도 같은 만큼 — 글자와 커서가 계속 겹치게 */
+  function pupMirrorScroll() {
+    var inp = $('#pupInput'), mir = $('#pupMir');
+    if (!inp || !mir) return;
+    mir.scrollLeft = inp.scrollLeft | 0;
+  }
+
+  /* 입력칸이 두 줄·세 줄로 늘어나면 미러 레이어도 같이 — 글자와 커서가 계속 겹치게 */
+  function pupFitInput() {
+    var inp = $('#pupInput');
+    if (!inp) return;
+    inp.style.height = 'auto';
+    inp.style.height = Math.max(52, inp.scrollHeight) + 'px';
+    pupMirrorScroll();
+  }
+
+  function fillPupMirror() {
+    var inp = $('#pupInput'), mir = $('#pupMir'), field = $('#pupField');
     if (!inp) return;
     var v = String(inp.value || '');
     if (field) field.classList.toggle('filled', !!v.length);
-    if (!view || !tx) return;
-    if (!v.trim()) { view.hidden = true; tx.innerHTML = ''; return; }
-    view.hidden = false;
-    tx.innerHTML = pupBubbleHtml(v, true);
+    if (mir) mir.innerHTML = v ? pupMirrorHtml(v) : '';
+    pupFitInput();
+  }
+
+  /* 여러 줄 편지 — 줄바꿈은 살리고 줄마다 앞뒤 공백·빈 줄만 정리 (60자) */
+  function pupClean(t) {
+    var lines = String(t || '').replace(/\r\n?/g, '\n').split('\n').map(function (l) {
+      return l.replace(/[ \t\u00a0]+/g, ' ').trim();
+    });
+    while (lines.length && !lines[0]) lines.shift();
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return lines.join('\n').slice(0, PUP_MAX);
+  }
+
+  /* 한글 조합(천지인 등) 중에는 input 글자를 다시 보이게 하고 미러는 잠시 숨김 */
+  function pupComposing(on) {
+    var field = $('#pupField');
+    if (field) field.classList.toggle('composing', !!on);
+    if (!on) setTimeout(fillPupMirror, 0);
   }
 
   var lastPupShown = null;
@@ -1318,7 +1369,7 @@
     /* 새 편지는 말풍선 NEW + 위쪽 안내 토스트 (이미 보던 화면에서 바뀐 경우만) */
     if (fresh && pupSeenSome) {
       pupSeenAt = at;
-      var cut = String(pupLine.text || '').slice(0, 24);
+      var cut = String(pupLine.text || '').replace(/\n+/g, ' ').slice(0, 24);   /* 토스트는 한 줄로 */
       showToast('💌 새 편지 · From. ' + pupFromName() + (cut ? ' · ' + cut : ''));
     }
     pupSeenSome = true;   /* 이제부터 이 화면에서 새 편지가 오면 토스트로 알려 줍니다 */
@@ -1389,7 +1440,7 @@
     var from = $('#pupFromName');
     if (from) from.textContent = (me && cleanName(me.display_name)) || suggestName() || '가족';
     renderPupPick();
-    renderPupPreview();
+    fillPupMirror();
   }
 
   /* ---- 물건 넣기 칩 — 우리 집에 등록된 물건을 톡 누르면 입력칸에 '물건 이름만' 들어갑니다.
@@ -1441,8 +1492,9 @@
     var c = $('#pupCount');
     if (c) c.textContent = String(inp.value.length);
     pupPickMarks();
-    renderPupPreview();
+    fillPupMirror();
     try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+    setTimeout(pupMirrorScroll, 0);   /* 커서 끝으로 밀린 입력칸에 미러도 맞춤 */
   }
 
   function openPupSheet() {
@@ -1456,6 +1508,8 @@
       var inp = $('#pupInput');
       if (!inp) return;
       try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+      pupFitInput();          /* 저장된 편지가 두세 줄이면 입력칸도 그만큼 */
+      pupMirrorScroll();      /* 커서 끝으로 밀린 입력칸에 미러도 맞춤 */
     }, 340);
   }
 
@@ -1495,7 +1549,7 @@
       target_user_ids: 'all',   /* 같은 집 다른 가족 모두 (쓴 사람 폰은 서버가 뺍니다) */
       notice_at: pupLine.at,
       from_name: pupFromName(),
-      text: String(pupLine.text).slice(0, 60)
+      text: String(pupLine.text).replace(/\n+/g, ' ').slice(0, 60)   /* 알림은 한 줄로 */
     };
     /* 서버가 편지 알림을 아는지 먼저 dryRun 으로 확인합니다.
        (예전 함수가 아직 올라가 있으면 옛 쪽지 알림이 나갈 수 있어, 편지 제목이 확인될 때만 보냅니다.) */
@@ -1517,7 +1571,7 @@
 
   async function submitPup() {
     var inp = $('#pupInput');
-    var v = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim().slice(0, PUP_MAX);
+    var v = pupClean((inp && inp.value) || '');
     if (!v) { showToast('편지 내용을 적어 주세요'); if (inp) inp.focus(); return; }
     var saveBtn = $('#pupSave');
     if (saveBtn) saveBtn.disabled = true;
@@ -4374,16 +4428,25 @@
         window.visualViewport.addEventListener('resize', pupKeyboardFit);
         window.visualViewport.addEventListener('scroll', pupKeyboardFit);
       }
-      window.addEventListener('resize', pupKeyboardFit);
-      pupInp.addEventListener('input', function () {
+      window.addEventListener('resize', function () { pupKeyboardFit(); pupFitInput(); });
+      pupInp.addEventListener('input', function (e) {
         var c = $('#pupCount');
         if (c) c.textContent = String(pupInp.value.length);
         pupPickMarks();
-        renderPupPreview();
+        /* 조합 중이면 네이티브 글자, 끝나면 다시 미러 — 어느 쪽이든 글자가 사라지지 않게 */
+        var f = $('#pupField');
+        if (f && e) f.classList.toggle('composing', !!e.isComposing);
+        fillPupMirror();
       });
-      pupInp.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); submitPup(); }
-      });
+      /* 한글 조합 중에는 미러를 잠시 숨기고 네이티브 글자를 그대로 (조합 중 글자가 안 흔들리게) */
+      pupInp.addEventListener('compositionstart', function () { pupComposing(true); });
+      pupInp.addEventListener('compositionend', function () { pupComposing(false); });
+      /* 입력칸이 밀리면 미러도 같은 만큼 따라 — 글자와 커서가 계속 겹치게 */
+      pupInp.addEventListener('scroll', pupMirrorScroll);
+      pupInp.addEventListener('focus', function () { setTimeout(pupMirrorScroll, 0); });
+      pupInp.addEventListener('click', pupMirrorScroll);
+      pupInp.addEventListener('keyup', pupMirrorScroll);
+      /* 여기서 Enter 는 줄바꿈 — 보내기는 💌 보내기 버튼으로만 (여러 줄 편지) */
     }
     /* 앱으로 돌아오면 가족이 남긴 한 줄을 다시 받아요 */
     document.addEventListener('visibilitychange', function () {
