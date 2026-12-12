@@ -1296,13 +1296,27 @@
     });
     return out.slice(0, 8);
   }
-  function pupJoin(rows) {
-    return (rows || []).filter(function (r) { return r && r.text; }).slice(0, PUP_LINES_MAX)
+  function pupJoin(rows, maxRows) {
+    var max = (typeof maxRows === 'number' && maxRows > 0) ? maxRows : PUP_LINES_MAX;
+    return (rows || []).filter(function (r) { return r && r.text; }).slice(0, max)
       .map(function (r) { return (r.done ? PUP_DONE : '') + r.text; }).join('\n');
   }
   /* 알림·말풍선 설명·토스트용 — 체크 접두어 없이 한 줄로 */
   function pupPlain(t) {
     return pupParse(t).map(function (r) { return r.text; }).join(' · ');
+  }
+
+  /* 서버 표가 '정말 없는' 경우에만 이 기기에만 저장하는 쪽으로 넘깁니다.
+     RLS·권한(42501)·세션 만료·네트워크 오류까지 '표 없음'으로 읽어 버리면
+     화면만 잠깐 바뀌고 20초 뒤 서버 값으로 되돌아가 “체크가 안 되는” 것처럼 보입니다.
+     그래서 그런 오류는 'error' 로 그대로 올려 보내 화면에 사정을 알립니다. */
+  function pupTableMissing(err) {
+    if (!err) return false;
+    var code = String((err && (err.code || '')) || '');
+    var msg = String((err && (err.message || err.details || err.hint)) || err || '');
+    if (code === '42501' || /row-level security|permission denied|not authorized|JWT|42501/i.test(msg)) return false;
+    if (code === '42P01' || code === 'PGRST205') return true;
+    return /does not exist|schema cache|Could not find the table|relation .{0,40}not exist/i.test(msg);
   }
 
   var lastPupShown = null;
@@ -1375,12 +1389,12 @@
 
     var emsg = (res && res.error) ? String(res.error.message || res.error || '') : '';
     if (emsg) {
-      if (/house_notices|PGRST205|schema cache|does not exist|relation/i.test(emsg)) {
+      if (pupTableMissing(res.error)) {
         pupReady = false;
         pupLine = pupLineOf(readLocalPup());
         renderPup();
       }
-      return;   /* 네트워크 등 — 지금 보이는 편지를 그대로 둡니다 */
+      return;   /* 네트워크·권한 등 — 지금 보이는 편지를 그대로 둡니다 */
     }
 
     pupReady = true;
@@ -1451,8 +1465,7 @@
       renderPup();
       return 'saved';
     } catch (e) {
-      var msg = String((e && (e.message || e.details)) || e || '');
-      if (/house_notices|PGRST205|schema cache|does not exist|relation/i.test(msg)) {
+      if (pupTableMissing(e)) {
         pupReady = false;
         applyLocal();
         return 'local';
@@ -1467,20 +1480,38 @@
   }
 
   /* 말풍선에서 체크(○/✓) 톡 — 그 줄의 '다 했어요'만 바꿔 조용히 저장합니다.
-     체크를 누를 때는 편지 시트가 열리지 않습니다 (호출하는 쪽에서 멈춥니다). */
+     체크를 누를 때는 편지 시트가 열리지 않습니다 (호출하는 쪽에서 멈춥니다).
+     · 빠르게 여러 줄을 연달아 눌러도 저장이 뒤엉키지 않게 한 번에 하나씩 차례대로 보냅니다.
+     · 한 번 실패하면 한 번만 더 시도하고, 그래도 안 되면 화면에 사정을 알립니다(조용히 되돌리지 않음).
+     · 체크할 때는 다섯 줄을 넘는 예전 편지도 줄이 사라지지 않게 여덟 줄까지 그대로 담습니다. */
+  var pupSaveQ = Promise.resolve();
+  function queuePupSave(run) {
+    var next = pupSaveQ.then(run, run);
+    pupSaveQ = next.then(function () {}, function () {});
+    return next;
+  }
+
   function togglePupDone(i) {
     var rows = pupParse(pupTxt());
     if (!rows[i]) return;
     rows[i].done = !rows[i].done;
-    var text = pupJoin(rows);
+    var text = pupJoin(rows, 8);
     if (!text) return;
     pupLine = Object.assign({}, pupLine, { text: text });
     try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine)); } catch (e) {}
     renderPup();
-    var fail = function () { showToast('체크를 저장하지 못했어요'); loadPup(); };
-    try {
-      savePupDone(text).then(function (st) { if (st === 'error') fail(); }, fail);
-    } catch (e) { fail(); }
+    var fail = function () { showToast('체크를 저장하지 못했어요 · 잠시 뒤 다시 눌러 주세요'); loadPup(); };
+    var attempt = function (left) {
+      return queuePupSave(function () { return savePupDone(text); }).then(function (st) {
+        if (st !== 'error') return;
+        if (left > 0) return attempt(left - 1);
+        fail();
+      }, function () {
+        if (left > 0) return attempt(left - 1);
+        fail();
+      });
+    };
+    try { attempt(1); } catch (e) { fail(); }
   }
 
   /* ---- 시트: 한 줄씩 입력칸 + + 줄 추가 ---- */
