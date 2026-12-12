@@ -1486,7 +1486,13 @@
      · 체크할 때는 다섯 줄을 넘는 예전 편지도 줄이 사라지지 않게 여덟 줄까지 그대로 담습니다. */
   var pupSaveQ = Promise.resolve();
   function queuePupSave(run) {
-    var next = pupSaveQ.then(run, run);
+    /* 한 번의 저장이 응답 없이 매달려도 다음 체크가 영영 기다리지 않게 12초에서 끊습니다 */
+    var guarded = function () {
+      var p = Promise.resolve().then(run);
+      var stop = new Promise(function (res) { setTimeout(function () { res('error'); }, 12000); });
+      return Promise.race([p, stop]);
+    };
+    var next = pupSaveQ.then(guarded, guarded);
     pupSaveQ = next.then(function () {}, function () {});
     return next;
   }
