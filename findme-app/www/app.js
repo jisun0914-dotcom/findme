@@ -79,7 +79,7 @@
   var pupQueueDepth = 0;     // 저장 줄에 남은 일 (쓰기 전 대기 중인 것까지 포함)
   var pupLoadSeq = 0;        // 읽기 순번 — 늦게 도착한 옛 서버 값이 화면을 덮지 않게
   var lastPupErr = '';       // 마지막 저장 실패의 실제 까닭 (토스트에 그대로 보여 줍니다)
-  var pupTapAt = {};         // 줄마다 마지막으로 누른 시각 — ㅤ따닥(중복 탭)을 한 번으로
+  var pupTapAt = {};         // 줄마다 마지막으로 누른 시각 — 따닥(중복 탭)을 한 번으로
   var pupHold = { text: '', at: '', until: 0 };   // 서버에 못 보낸 체크를 화면에 잡아 두는 시간
 
   /* -------------------------------------------------------------- 네이티브 */
@@ -1477,7 +1477,7 @@
       if (pupLines[i] && pupLines[i].kind === 'pup_line') { found = pupLines[i]; break; }
     }
     var nextLine = pupLineOf(found);
-    /* 서버에 못 보낸 체크는 잠간 화면에 잡아 둡니다 — 같은 편지(at)의 체크 표시만
+    /* 서버에 못 보낸 체크는 잠깐 화면에 잡아 둡니다 — 같은 편지(at)의 체크 표시만
        서버 옛 값과 다를 때, 곧 20초·Realtime 읽기가 와도 눈앞에서 깜박이지 않게. */
     if (pupHold.until > Date.now() && pupHold.at && nextLine &&
         String(nextLine.at || '') === String(pupHold.at) && pupHold.text &&
@@ -1621,7 +1621,7 @@
     try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine)); } catch (e) {}
     renderPup();
 
-    /* 서버에 못 들어간 체크는 화면에 잠간 잡아 둡니다 (같은 편지 at · 곧 20초 읽기가 와도
+    /* 서버에 못 들어간 체크는 화면에 잠간 잡아 둡니다 (같은 편지 at — 곧 오는 20초 읽기에도
        눈앞에서 깜박이지 않게). 서버에 들어가면 savePupRaw 가 바로 놓아 줍니다. */
     var holdOn = function () {
       pupHold = { text: text, at: String((pupLine && pupLine.at) || ''), until: Date.now() + 60000 };
