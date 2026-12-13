@@ -524,6 +524,8 @@
     if (initialised) return;
     initialised = true;
 
+    countVisit();   /* 로그인 전 첫 화면 방문부터 셉니다 (지선님 기기는 제외) */
+
     if (!CFG.SUPABASE_URL || !CFG.SUPABASE_PUBLISHABLE_KEY) {
       $('#setupProject').textContent = String(CFG.SUPABASE_URL || '').replace(/^https?:\/\//, '').replace(/\.supabase\.co.*/, '') || '-';
       show('#setupScreen');
@@ -596,6 +598,9 @@
 
   async function enterApp(u) {
     user = u;
+    /* 지선님 계정이면 이 기기의 방문을 집계에서 빼고, 설정에 방문자 카드를 보여 줍니다.
+       (가족·테스터 계정으로 로그인하면 다시 세도록 표시를 지웁니다.) */
+    setVisitExcluded(isAdminUser(u));
     $('#bootScreen').hidden = true;
     try {
       await loadHouses();
@@ -3760,6 +3765,123 @@
     var inp = $('#setNameInput');
     if (inp && document.activeElement !== inp) inp.value = name;
     $('#setVersion').textContent = (CFG.APP_VERSION || '1.0.0') + ' · ' + (isNative() ? 'Android' : 'Web');
+    updateVisitorCard();
+  }
+
+  /* ---------------------------------------------- 방문자 집계 (설정 → 방문자)
+     계정도 토큰도 없이 쓰는 무료 카운터 abacus.jasoncameron.dev 를 씁니다.
+     앱이 열릴 때마다 누적은 '기기당 한 번', 오늘은 '기기당 하루 한 번'만 세므로
+     단순 방문자 수가 되고, 로그인하지 않은 방문도 그대로 세어집니다.
+       누적 → 키 visitors-total / 오늘 → 키 visitors-YYYYMMDD
+     지선님(관리자) 계정으로 로그인한 기기는 hit 요청을 보내지 않고,
+     설정 시트 맨 아래에서만 숫자를 봅니다. 조회에 실패하면 마지막으로 본 숫자를 보여 줍니다. */
+  var VISIT_API = 'https://abacus.jasoncameron.dev';
+  var VISIT_NS = 'findme-github-io';
+  var VISIT_TOTAL_KEY = 'visitors-total';
+  var VISIT_LS_COUNTED = 'findme_visit_counted';   /* 오늘 셈을 마친 날짜 */
+  var VISIT_LS_SEEN = 'findme_visit_seen';         /* 누적에 한 번 센 기기 표시 */
+  var VISIT_LS_KNOWN = 'findme_visit_known';       /* 마지막으로 본 숫자 */
+  var VISIT_LS_EXCLUDE = 'findme_exclude_visit';   /* 지선님 기기 — 내 방문은 세지 않음 */
+  var ADMIN_EMAILS = ['jisun0914@naver.com'];      /* 방문자 카드를 볼 수 있는 계정 */
+
+  function visitLsGet(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
+  function visitLsSet(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* 저장 못 하면 다음에 다시 셈 */ } }
+
+  function visitDayKey() {
+    var d = new Date();
+    return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
+  }
+
+  function visitExcluded() { return visitLsGet(VISIT_LS_EXCLUDE) === '1'; }
+  function isAdminEmail(email) { return ADMIN_EMAILS.indexOf(String(email || '').trim().toLowerCase()) >= 0; }
+  function isAdminUser(u) { return !!(u && isAdminEmail(u.email)); }
+
+  /* 관리자 기기 표시를 켜고 끕니다. 카드 안의 '내 방문 제외 중' 안내도 함께 맞춥니다. */
+  function setVisitExcluded(on) {
+    if (on) visitLsSet(VISIT_LS_EXCLUDE, '1');
+    else { try { localStorage.removeItem(VISIT_LS_EXCLUDE); } catch (e) { /* 무시 */ } }
+    var note = $('#visitorExcludeNote');
+    if (note) note.hidden = !on;
+  }
+
+  async function visitHit(key) {
+    try {
+      var r = await fetch(VISIT_API + '/hit/' + VISIT_NS + '/' + encodeURIComponent(key), {
+        cache: 'no-store', credentials: 'omit'
+      });
+      if (!r.ok) return null;
+      var j = await r.json();
+      return j && typeof j.value === 'number' ? j.value : null;
+    } catch (e) { return null; }
+  }
+
+  async function visitGet(key) {
+    try {
+      var r = await fetch(VISIT_API + '/get/' + VISIT_NS + '/' + encodeURIComponent(key), {
+        cache: 'no-store', credentials: 'omit'
+      });
+      if (r.status === 404) return 0;          /* 오늘 아직 아무도 세지 않음 */
+      if (!r.ok) return null;
+      var j = await r.json();
+      return j && typeof j.value === 'number' ? j.value : null;
+    } catch (e) { return null; }
+  }
+
+  /* 누적 = 기기당 한 번, 오늘 = 기기당 하루 한 번만 셉니다.
+     지선님 기기로 표시된 곳에서는 hit 요청 자체를 보내지 않습니다. */
+  function countVisit() {
+    if (visitExcluded()) return;
+    var day = visitDayKey();
+
+    if (!visitLsGet(VISIT_LS_SEEN)) {
+      visitHit(VISIT_TOTAL_KEY).then(function (v) { if (v !== null) visitLsSet(VISIT_LS_SEEN, day); });
+    }
+
+    var counted = visitLsGet(VISIT_LS_COUNTED);
+    if (counted !== day) {
+      visitLsSet(VISIT_LS_COUNTED, day);
+      visitHit('visitors-' + day).then(function (v) {
+        /* 실패하면 표시를 되돌려 다음 방문에 다시 시도합니다. */
+        if (v === null) visitLsSet(VISIT_LS_COUNTED, counted);
+      });
+    }
+  }
+
+  function visitNumText(n) {
+    return (n === null || n === undefined) ? '—' : (Number(n).toLocaleString('ko-KR') + '명');
+  }
+
+  async function loadVisitorStats() {
+    var day = visitDayKey();
+    var res = await Promise.all([visitGet(VISIT_TOTAL_KEY), visitGet('visitors-' + day)]);
+    var total = res[0], today = res[1];
+    var known = null;
+    try { known = JSON.parse(visitLsGet(VISIT_LS_KNOWN) || 'null'); } catch (e) { known = null; }
+    var totalV = total === null ? (known ? known.total : null) : total;
+    var todayV = today === null ? (known && known.day === day ? known.today : null) : today;
+    var tEl = $('#visitorToday'), nEl = $('#visitorTotal');
+    if (tEl) tEl.textContent = visitNumText(todayV);
+    if (nEl) nEl.textContent = visitNumText(totalV);
+    if (total !== null || today !== null) {
+      visitLsSet(VISIT_LS_KNOWN, JSON.stringify({ total: totalV, today: todayV, day: day }));
+    }
+    return { total: totalV, today: todayV, live: total !== null || today !== null };
+  }
+
+  /* 방문자 카드 — 지선님 계정으로 로그인했을 때만 보입니다. */
+  function updateVisitorCard() {
+    var card = $('#visitorCard');
+    if (!card) return;
+    var on = isAdminUser(user);
+    card.hidden = !on;
+    var note = $('#visitorExcludeNote');
+    if (note) note.hidden = !visitExcluded();
+    if (on) loadVisitorStats();
+  }
+
+  async function refreshVisitorStats() {
+    var r = await loadVisitorStats();
+    showToast(r.live ? '방문자 숫자를 새로 읽었어요.' : '숫자를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
 
   function openLegal(kind) {
@@ -5076,6 +5198,8 @@
     $('#setNameInput').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); saveMyName(this.value); this.blur(); }
     });
+    var vref = $('#btnVisitorRefresh');
+    if (vref) vref.addEventListener('click', refreshVisitorStats);
     $('#btnSignOut').addEventListener('click', async function () {
       closeSettings();
       closeFam();

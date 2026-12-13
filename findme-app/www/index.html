@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261213-03" />
+<link rel="stylesheet" href="styles.css?v=20261213-04" />
 <meta name="description" content="“엄마, 줄넘기 어딨어?” 아이가 준비물·장난감을 스스로 찾고, 엄마 아빠는 마당 강아지에게 한 줄만 남기면 돼요. 사진 AI 등록·말로 찾기·가족 지도." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -464,6 +464,15 @@
       </div>
     </div>
     <p class="fnote" style="margin-top:14px">문의 <b>jisun0914@naver.com</b></p>
+
+    <!-- 방문자 — 지선님(관리자) 계정으로 로그인했을 때만 보입니다. -->
+    <div class="vstat" id="visitorCard" hidden>
+      <p class="seclabel">방문자 <span class="rmeta">나만 보기</span></p>
+      <div class="vstat-row"><span>오늘</span><b id="visitorToday">—</b></div>
+      <div class="vstat-row"><span>누적</span><b id="visitorTotal">—</b></div>
+      <p class="vstat-note" id="visitorExcludeNote" hidden>내 방문 제외 중 · 이 기기는 세지 않아요</p>
+      <button type="button" class="vstat-refresh" id="btnVisitorRefresh">숫자 새로고침</button>
+    </div>
   </div>
 </div>
 
@@ -509,6 +518,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261213-03"></script>
+<script src="app.js?v=20261213-04"></script>
 </body>
 </html>
