@@ -1326,7 +1326,7 @@
     var code = String((err && (err.code || '')) || '');
     var msg = String((err && (err.message || err.details || err.hint)) || err || '');
     if (code === 'PGRST205' || code === '42P01') return true;
-    return /Could not find the table|relation "?(public\.)?house_notices"? does not exist|schema cache/i.test(msg);
+    return /Could not find the table|relation "?(public\.)?house_notices"? does not exist/i.test(msg);
   }
 
   /* 저장이 실패한 까닭을 짧게 — '체크를 저장하지 못했어요 · <이유>' 로 화면에 보여 줍니다.
