@@ -4246,33 +4246,19 @@
   /* --------------------------------------------------- 음성 인식 (듣기) 상태 */
   var voice = { rec: null, mode: '', final: '', interim: '', err: '', timer: 0, rot: 0, native: false, sub: null };
 
-  /* 듣는 중 안내 — 큰 마이크 바 하나가 찾기와 등록을 모두 하므로 두 예시를 번갈아 보여 줍니다.
-     문구는 폰 폭(390/360/345/320)에서 잘리지 않도록 styles.css 의 좁은 화면 규칙과 함께 맞춰 둡니다. */
-  var VOICE_HINTS = [
-    '듣고 있어요… “줄넘기 어디 있어?”',
-    '듣고 있어요… “현관에 줄넘기 등록해줘”'
-  ];
-  var VOICE_HINT_GAP = 1500;
-  var VOICE_HINT_ADD = VOICE_HINTS[1];    /* 등록 시트의 #vAddBar 는 한 문장 고정 */
+  /* 듣는 중 안내 — 실제로 알아들은 말이 오기 전까지는 '듣고 있어요…' 만 보여 줍니다.
+     (예시 문구 로테이션은 지선님 요청으로 2026-12-13 제거) */
+  var VOICE_HINT_IDLE = '듣고 있어요…';
 
-  /* 예시 로테이션 타이머 — 핸들은 voice.rot 하나뿐입니다.
-     만드는 곳은 voiceHintStart(), 지우는 곳은 voiceHintStop() 한 곳이며,
-     시작할 때 먼저 stop 해서 중복 타이머가 생기지 않게 합니다. */
+  /* 잔여 로테이션 타이머 정리용 — 지금은 타이머를 만들지 않지만,
+     voice.rot 핸들이 남아 있으면 확실히 지웁니다. */
   function voiceHintStop() {
     if (voice.rot) { clearInterval(voice.rot); voice.rot = 0; }
   }
   function voiceHintStart(panel, mode) {
     voiceHintStop();
     if (!panel || !panel.text) return;
-    if (mode !== 'search') { panel.text.textContent = VOICE_HINT_ADD; return; }
-    var ix = 0;
-    panel.text.textContent = VOICE_HINTS[0];      /* 바가 열리면 첫 문구부터 */
-    voice.rot = setInterval(function () {
-      /* 결과가 들어왔거나 바가 닫혔으면 예시로 돌아가지 않고 스스로 멈춥니다 */
-      if (!voice.mode || voice.final || voice.interim) { voiceHintStop(); return; }
-      ix = (ix + 1) % VOICE_HINTS.length;
-      panel.text.textContent = VOICE_HINTS[ix];
-    }, VOICE_HINT_GAP);
+    panel.text.textContent = VOICE_HINT_IDLE;
   }
 
   function voicePanel(mode) {
@@ -4291,7 +4277,7 @@
       var p = voicePanel(m);
       if (p.btn) p.btn.classList.remove('on');
       if (p.bar) p.bar.hidden = true;
-      if (p.text) p.text.textContent = '듣고 있어요…';
+      if (p.text) p.text.textContent = VOICE_HINT_IDLE;
     });
     var am = $('#voiceAddMain'), as = $('#voiceAddSub');
     if (am) am.textContent = '말로 등록하기';
