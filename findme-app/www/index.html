@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="찾아줘" />
-<link rel="stylesheet" href="styles.css?v=20261213-06" />
+<link rel="stylesheet" href="styles.css?v=20261213-07" />
 <meta name="description" content="“엄마, 줄넘기 어딨어?” 아이가 준비물·장난감을 스스로 찾고, 엄마 아빠는 마당 강아지에게 한 줄만 남기면 돼요. 사진 AI 등록·말로 찾기·가족 지도." />
 <link rel="canonical" href="https://jisun0914-dotcom.github.io/findme/app/" />
 <meta property="og:type" content="website" />
@@ -190,6 +190,15 @@
     </button>
   </header>
 
+  <!-- 검색창 — 상단 헤더 바로 아래, 두 버튼 위. 입력하면 아래 목록에 걸린 물건이 바로 떠요. -->
+  <div class="searchrow">
+    <div class="searchbar">
+      <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.2" y1="15.2" x2="20.5" y2="20.5"/></svg>
+      <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="찾고 싶은 물건을 입력해 보세요" aria-label="물건 찾기" />
+      <button type="button" class="clearbtn" id="clearQ" aria-label="검색어 지우기" hidden>✕</button>
+    </div>
+  </div>
+
   <div class="actrow">
     <button type="button" class="addfab" id="fab" aria-label="AI 촬영으로 물건 등록 · 누르면 카메라가 바로 열려요" title="찍으면 AI가 물건과 자리를 읽어 드려요">
       <span class="cam-ico" aria-hidden="true">📸</span>
@@ -244,7 +253,7 @@
           <svg class="house hyard" id="houseYard" viewBox="0 0 340 40" aria-hidden="true"></svg>
         </div>
       </div>
-      <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 물건을 <b>꾹 눌러</b> 다른 방으로 옮길 수 있어요</p>
+      <p class="maphint" id="mapHint"><span aria-hidden="true">👆</span> 물건을 <b>꾹 눌러</b> 옮기고, <b>방을 눌러</b> 새 물건을 등록해요</p>
     </section>
 
     <section class="panel" id="searchPanel" hidden>
@@ -519,6 +528,6 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261213-06"></script>
+<script src="app.js?v=20261213-07"></script>
 </body>
 </html>

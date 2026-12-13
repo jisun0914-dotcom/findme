@@ -4888,9 +4888,40 @@
     var vAddStop = $('#vAddStop');
     if (vAddStop) vAddStop.addEventListener('click', voiceStop);
 
-    /* 검색은 말로만 합니다(입력창은 화면에서 뺐어요). 음성 결과는 그대로 아래 목록에 떠요. */
+    /* 검색창 — 두 버튼 위. 입력하면 아래 목록에 걸린 물건이 바로 떠요.
+       폰 폭이 좁으면 placeholder 의 예시를 빼서 잘리지 않게 합니다. */
     var qEl = $('#q');
-    /* 말로 찾은 결과를 닫고 지도로 돌아가기 */
+    function syncSearchPlaceholder() {
+      if (!qEl) return;
+      qEl.placeholder = window.innerWidth >= 430
+        ? '찾고 싶은 물건을 입력해 보세요 (줄넘기, 실내화…)'
+        : '찾고 싶은 물건을 입력해 보세요';
+    }
+    syncSearchPlaceholder();
+    window.addEventListener('resize', syncSearchPlaceholder);
+
+    if (qEl) {
+      qEl.addEventListener('input', function () {
+        showAnswer('');
+        setQuery(qEl.value);
+        if (qEl.value.trim().length && items.some(function (it) { return itemMatches(it, q); })) happy();
+      });
+      /* 엔터는 키보드만 닿고, Esc 는 검색을 지웁니다 */
+      qEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); qEl.blur(); }
+        else if (e.key === 'Escape') { qEl.value = ''; showAnswer(''); setQuery(''); qEl.blur(); }
+      });
+      qEl.addEventListener('focus', function () { focusing = true; if (badge) badge.classList.add('focus'); look(-2.5, -3.5); });
+      qEl.addEventListener('blur', function () { focusing = false; if (badge) badge.classList.remove('focus'); scheduleWander(); });
+    }
+    var clearQBtn = $('#clearQ');
+    if (clearQBtn) clearQBtn.addEventListener('click', function () {
+      if (qEl) { qEl.value = ''; qEl.focus(); }
+      showAnswer('');
+      setQuery('');
+    });
+
+    /* 목록을 닫고 지도로 돌아가기 — 검색어도 함께 지웁니다 */
     var schClose = $('#searchClose');
     if (schClose) schClose.addEventListener('click', function () {
       if (qEl) qEl.value = '';
