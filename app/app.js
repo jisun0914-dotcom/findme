@@ -81,6 +81,8 @@
   var lastPupErr = '';       // 마지막 저장 실패의 실제 까닭 (토스트에 그대로 보여 줍니다)
   var pupTapAt = {};         // 줄마다 마지막으로 누른 시각 — 따닥(중복 탭)을 한 번으로
   var pupHold = { text: '', at: '', until: 0 };   // 서버에 못 보낸 체크를 화면에 잡아 두는 시간
+  var pupEditSeq = 0;        // 화면 편집 번호 — 저장이 시작된 뒤 또 눌렀으면 앞선 저장이 화면을 되돌리지 않게
+  var pupLastEditAt = 0;     // 마지막으로 체크를 누른 시각 — 그 2.5초 안의 읽기는 화면을 덮지 않게
 
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
@@ -1315,6 +1317,14 @@
 
   function pupBusy() { return pupSaving || pupQueueDepth > 0; }
 
+  /* 이 저장 결과를 화면에 반영해도 되는지.
+     저장을 시작한 뒤 사용자가 또 눌렀으면(편집 번호가 달라졌으면)
+     서버에만 남기고 pupLine · localStorage · renderPup 은 최신 체크를 그대로 둡니다.
+     (예전에는 1번 줄 저장이 끝나는 순간 옛 스냅샷으로 화면을 덮어 2번 줄 체크가 “그냥 풀렸습니다”.) */
+  function pupStale(seq) {
+    return typeof seq === 'number' && seq !== pupEditSeq;
+  }
+
   /* 서버 표가 '정말 없는' 경우에만 이 기기에만 저장하는 쪽으로 넘깁니다.
      RLS·권한(42501)·세션 만료·네트워크 오류까지 '표 없음'으로 읽어 버리면
      화면만 잠깐 바뀌고 20초 뒤 서버 값으로 되돌아가 “체크가 안 되는” 것처럼 보입니다.
@@ -1477,6 +1487,11 @@
       if (pupLines[i] && pupLines[i].kind === 'pup_line') { found = pupLines[i]; break; }
     }
     var nextLine = pupLineOf(found);
+    /* 방금 누른 체크를 옛 값으로 덮지 않습니다 — 마지막 편집 2.5초 안에서는,
+       같은 편지(at 이 같음)의 값이면 화면을 건드리지 않고 넘깁니다.
+       다른 사람이 쓴 새 편지(at 이 다름)는 바로 보여 줍니다. */
+    var sameLetter = String((nextLine && nextLine.at) || '') === String((pupLine && pupLine.at) || '');
+    if (sameLetter && Date.now() - pupLastEditAt < 2500) return;
     /* 서버에 못 보낸 체크는 잠깐 화면에 잡아 둡니다 — 같은 편지(at)의 체크 표시만
        서버 옛 값과 다를 때, 곧 20초·Realtime 읽기가 와도 눈앞에서 깜박이지 않게. */
     if (pupHold.until > Date.now() && pupHold.at && nextLine &&
@@ -1503,7 +1518,7 @@
   /* ---- 저장: 다른 줄은 그대로 두고 pup_line 한 줄만 갈아 끼웁니다 ----
      keep 이 있으면 그 편지의 쓴 사람·시각을 그대로 둡니다
      (말풍선에서 체크 표시만 바꿀 때 — 다른 가족에게 새 편지로 보이지 않게). */
-  async function savePupRaw(text, keep) {
+  async function savePupRaw(text, keep, seq) {
     if (!house) return 'error';
     var at = (keep && keep.at) || new Date().toISOString();
     var byName = (keep && keep.by_name) || (me && cleanName(me.display_name)) || suggestName() || '가족';
@@ -1515,6 +1530,7 @@
     } : null;
 
     function applyLocal() {
+      if (pupStale(seq)) return;   /* 그사이 또 눌렀으면 옛 값으로 화면을 덮지 않습니다 */
       pupLine = line ? pupLineOf(line) : null;
       try { localStorage.setItem(pupStoreKey(), JSON.stringify(line || { text: '' })); } catch (e) {}
       renderPup();
@@ -1554,10 +1570,14 @@
 
       pupReady = true;
       pupLines = next;
-      pupLine = line ? pupLineOf(line) : null;
-      pupHold = { text: '', at: '', until: 0 };   /* 서버에 들어갔으니 잡아 둔 화면도 놓아 줍니다 */
-      try { localStorage.setItem(pupStoreKey(), JSON.stringify(line || { text: '' })); } catch (e) {}
-      try { renderPup(); } catch (e) { /* 그리기 오류로 저장이 실패한 것처럼 보이지 않게 */ }
+      /* 저장하는 사이에 사용자가 또 눌렀으면(편집 번호가 달라졌으면) 화면은 최신 체크 그대로 둡니다.
+         최신 글은 바로 뒤에 도는 저장이 다시 서버로 보냅니다. */
+      if (!pupStale(seq)) {
+        pupLine = line ? pupLineOf(line) : null;
+        pupHold = { text: '', at: '', until: 0 };   /* 서버에 들어갔으니 잡아 둔 화면도 놓아 줍니다 */
+        try { localStorage.setItem(pupStoreKey(), JSON.stringify(line || { text: '' })); } catch (e) {}
+        try { renderPup(); } catch (e) { /* 그리기 오류로 저장이 실패한 것처럼 보이지 않게 */ }
+      }
       return 'saved';
     } catch (e) {
       if (pupTableMissing(e)) {
@@ -1575,9 +1595,10 @@
     }
   }
 
-  function savePup(text) { return savePupRaw(text, null); }
-  function savePupDone(text) {
-    return savePupRaw(text, pupLine ? { by: pupLine.by, by_name: pupLine.by_name, at: pupLine.at } : null);
+  function savePup(text) { return savePupRaw(text, null, pupEditSeq); }
+  function savePupDone(text, seq) {
+    return savePupRaw(text, pupLine ? { by: pupLine.by, by_name: pupLine.by_name, at: pupLine.at } : null,
+      typeof seq === 'number' ? seq : pupEditSeq);
   }
 
   /* 말풍선에서 체크(○/✓) 톡 — 그 줄의 '다 했어요'만 바꿔 조용히 저장합니다.
@@ -1617,14 +1638,18 @@
     rows[i].done = !rows[i].done;
     var text = pupJoin(rows, 8);
     if (!text) return;
+    /* 화면은 누르는 즉시. 편집 번호를 올려 두면, 그사이 또 눌렀을 때
+       앞선 저장이 늦게 끝나도 이 화면을 옛 값으로 되돌리지 않습니다. */
+    pupEditSeq++;
+    pupLastEditAt = now;
     pupLine = Object.assign({}, pupLine, { text: text });
     try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine)); } catch (e) {}
     renderPup();
 
-    /* 서버에 못 들어간 체크는 화면에 잠간 잡아 둡니다 (같은 편지 at — 곧 오는 20초 읽기에도
+    /* 서버에 못 들어간 체크는 화면에 잠깐 잡아 둡니다 (같은 편지 at — 곧 오는 20초 읽기에도
        눈앞에서 깜박이지 않게). 서버에 들어가면 savePupRaw 가 바로 놓아 줍니다. */
     var holdOn = function () {
-      pupHold = { text: text, at: String((pupLine && pupLine.at) || ''), until: Date.now() + 60000 };
+      pupHold = { text: pupTxt(), at: String((pupLine && pupLine.at) || ''), until: Date.now() + 60000 };
     };
     var fail = function () {
       holdOn();
@@ -1632,17 +1657,29 @@
       loadPup();
     };
     var attempt = function (left) {
-      return queuePupSave(function () { return savePupDone(text); }).then(function (st) {
-        if (st === 'saved') { pupHold = { text: '', at: '', until: 0 }; return; }
+      return queuePupSave(function () {
+        /* 큐가 실제로 도는 시점의 화면을 저장합니다 — 누르는 사이 다음 줄을 또 눌렀으면
+           두 체크가 함께 담긴 최신 글이 서버로 갑니다 (누른 순간의 옛 스냅샷이 아닙니다). */
+        var cur = pupTxt(), at = pupEditSeq;
+        if (!cur) return { st: 'skip', seq: at };
+        return savePupDone(cur, at).then(function (st) { return { st: st, seq: at }; },
+          function () { return { st: 'throw', seq: at }; });
+      }).then(function (r) {
+        var st = (r && typeof r === 'object') ? r.st : r;   /* 12초 안전장치는 'error' 문자열로 옵니다 */
+        var at = (r && typeof r === 'object') ? r.seq : -1;
+        if (st === 'saved' || st === 'skip') {
+          if (at === pupEditSeq) pupHold = { text: '', at: '', until: 0 };
+          return;
+        }
         if (st === 'local') {
           /* 서버 표 없이 이 기기에만 — 조용히 넘기지 않고 사정을 알립니다 */
           holdOn();
           showToast('체크를 이 기기에만 남겼어요 · ' + (lastPupErr || '서버 표를 찾지 못했어요'));
           return;
         }
-        if (left > 0) return attempt(left - 1);
-        fail();
-      }, function () {
+        /* 그사이 또 눌러 최신 체크의 저장이 따로 도는 중이면 — 그 결과로 알립니다
+           (이미 지나간 화면의 저장 실패로 “저장하지 못했어요”를 띄우지 않습니다) */
+        if (at >= 0 && at !== pupEditSeq) return;
         if (left > 0) return attempt(left - 1);
         fail();
       });
@@ -1929,6 +1966,8 @@
     var v = pupJoin(rows);
     var saveBtn = $('#pupSave');
     if (saveBtn) saveBtn.disabled = true;
+    pupEditSeq++;                 /* 이 편지가 지금 화면의 마지막 편집 — 그 전에 시작된 저장은 화면을 못 덮게 */
+    pupLastEditAt = Date.now();
     try {
       var st = await savePup(v);
       if (st === 'error') { showToast('편지를 남기지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
@@ -1943,6 +1982,8 @@
   async function clearPup() {
     var del = $('#pupClear');
     if (del) del.disabled = true;
+    pupEditSeq++;                 /* 비우기도 편집 — 그 전에 시작된 저장이 화면을 되돌리지 않게 */
+    pupLastEditAt = Date.now();
     try {
       var st = await savePup('');
       if (st === 'error') { showToast('지우지 못했어요. 잠시 뒤 다시 해 주세요'); return; }
