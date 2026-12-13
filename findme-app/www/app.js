@@ -3781,6 +3781,7 @@
   var VISIT_LS_COUNTED = 'findme_visit_counted';   /* 오늘 셈을 마친 날짜 */
   var VISIT_LS_SEEN = 'findme_visit_seen';         /* 누적에 한 번 센 기기 표시 */
   var VISIT_LS_KNOWN = 'findme_visit_known';       /* 마지막으로 본 숫자 */
+  var VISIT_LS_MEMBERS = 'findme_member_count';    /* 마지막으로 확인한 회원 수 */
   var VISIT_LS_EXCLUDE = 'findme_exclude_visit';   /* 지선님 기기 — 내 방문은 세지 않음 */
   var ADMIN_EMAILS = ['jisun0914@naver.com'];      /* 방문자 카드를 볼 수 있는 계정 */
 
@@ -3851,21 +3852,43 @@
     return (n === null || n === undefined) ? '—' : (Number(n).toLocaleString('ko-KR') + '명');
   }
 
+  /* 회원 수 = 구글 로그인한 총 가입자 수.
+     auth.users 는 앱에서 직접 읽을 수 없어서, 관리자만 실행할 수 있는
+     SQL 함수 public.findme_member_count() 를 통해서만 가져옵니다.
+     아직 함수가 없거나 실패하면 마지막으로 확인한 숫자를 그대로 보여 주고,
+     그것도 없으면 '—'. 오류 배너·토스트는 띄우지 않습니다. */
+  async function loadMemberCount() {
+    if (!sb) return null;
+    try {
+      var res = await sb.rpc('findme_member_count');
+      if (res.error) throw res.error;
+      var n = typeof res.data === 'number' ? res.data : Number(res.data);
+      if (!Number.isFinite(n)) throw new Error('bad_value');
+      visitLsSet(VISIT_LS_MEMBERS, String(n));
+      return n;
+    } catch (e) {
+      var cached = visitLsGet(VISIT_LS_MEMBERS);
+      var n2 = cached === '' ? NaN : Number(cached);
+      return Number.isFinite(n2) ? n2 : null;
+    }
+  }
+
   async function loadVisitorStats() {
     var day = visitDayKey();
-    var res = await Promise.all([visitGet(VISIT_TOTAL_KEY), visitGet('visitors-' + day)]);
-    var total = res[0], today = res[1];
+    var res = await Promise.all([visitGet(VISIT_TOTAL_KEY), visitGet('visitors-' + day), loadMemberCount()]);
+    var total = res[0], today = res[1], members = res[2];
     var known = null;
     try { known = JSON.parse(visitLsGet(VISIT_LS_KNOWN) || 'null'); } catch (e) { known = null; }
     var totalV = total === null ? (known ? known.total : null) : total;
     var todayV = today === null ? (known && known.day === day ? known.today : null) : today;
-    var tEl = $('#visitorToday'), nEl = $('#visitorTotal');
+    var tEl = $('#visitorToday'), nEl = $('#visitorTotal'), mEl = $('#visitorMembers');
     if (tEl) tEl.textContent = visitNumText(todayV);
     if (nEl) nEl.textContent = visitNumText(totalV);
+    if (mEl) mEl.textContent = visitNumText(members);
     if (total !== null || today !== null) {
       visitLsSet(VISIT_LS_KNOWN, JSON.stringify({ total: totalV, today: todayV, day: day }));
     }
-    return { total: totalV, today: todayV, live: total !== null || today !== null };
+    return { total: totalV, today: todayV, members: members, live: total !== null || today !== null };
   }
 
   /* 방문자 카드 — 지선님 계정으로 로그인했을 때만 보입니다. */
@@ -3881,7 +3904,7 @@
 
   async function refreshVisitorStats() {
     var r = await loadVisitorStats();
-    showToast(r.live ? '방문자 숫자를 새로 읽었어요.' : '숫자를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    showToast(r.live ? '방문자·회원 숫자를 새로 읽었어요.' : '숫자를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   }
 
   function openLegal(kind) {
