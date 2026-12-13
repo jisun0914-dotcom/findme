@@ -75,6 +75,12 @@
   var pupReady = true;       // 서버 표를 쓸 수 있는지 (아니면 이 기기에만)
   var pupOpen = false;
   var pupTimer = null;
+  var pupSaving = false;     // 서버에 쓰는 중 — 그 사이 읽기가 낙관적 체크를 옛 값으로 덮지 않게
+  var pupQueueDepth = 0;     // 저장 줄에 남은 일 (쓰기 전 대기 중인 것까지 포함)
+  var pupLoadSeq = 0;        // 읽기 순번 — 늦게 도착한 옛 서버 값이 화면을 덮지 않게
+  var lastPupErr = '';       // 마지막 저장 실패의 실제 까닭 (토스트에 그대로 보여 줍니다)
+  var pupTapAt = {};         // 줄마다 마지막으로 누른 시각 — ㅤ따닥(중복 탭)을 한 번으로
+  var pupHold = { text: '', at: '', until: 0 };   // 서버에 못 보낸 체크를 화면에 잡아 두는 시간
 
   /* -------------------------------------------------------------- 네이티브 */
   function isNative() {
@@ -307,6 +313,7 @@
     selected = '';
     q = ''; qRaw = '';
     pupLine = null; pupLines = []; pupReady = true; pupSeenSome = false; pupSeenAt = '';
+    pupHold = { text: '', at: '', until: 0 }; pupTapAt = {};
     try {
       await loadHouseData();
     } catch (e) {
@@ -1306,17 +1313,77 @@
     return pupParse(t).map(function (r) { return r.text; }).join(' · ');
   }
 
+  function pupBusy() { return pupSaving || pupQueueDepth > 0; }
+
   /* 서버 표가 '정말 없는' 경우에만 이 기기에만 저장하는 쪽으로 넘깁니다.
      RLS·권한(42501)·세션 만료·네트워크 오류까지 '표 없음'으로 읽어 버리면
      화면만 잠깐 바뀌고 20초 뒤 서버 값으로 되돌아가 “체크가 안 되는” 것처럼 보입니다.
-     그래서 그런 오류는 'error' 로 그대로 올려 보내 화면에 사정을 알립니다. */
+     그래서 그런 오류는 'error' 로 그대로 올려 보내 화면에 사정을 알립니다.
+     · 칸(column)이 없다(42703)는 오류까지 '표 없음'으로 보면 원인이 또 묻힙니다 —
+       표 자체가 없다(PGRST205·42P01) 때만 이 기기 저장으로 넘깁니다. */
   function pupTableMissing(err) {
     if (!err) return false;
     var code = String((err && (err.code || '')) || '');
     var msg = String((err && (err.message || err.details || err.hint)) || err || '');
-    if (code === '42501' || /row-level security|permission denied|not authorized|JWT|42501/i.test(msg)) return false;
-    if (code === '42P01' || code === 'PGRST205') return true;
-    return /does not exist|schema cache|Could not find the table|relation .{0,40}not exist/i.test(msg);
+    if (code === 'PGRST205' || code === '42P01') return true;
+    return /Could not find the table|relation "?(public\.)?house_notices"? does not exist|schema cache/i.test(msg);
+  }
+
+  /* 저장이 실패한 까닭을 짧게 — '체크를 저장하지 못했어요 · <이유>' 로 화면에 보여 줍니다.
+     예전에는 이유 없이 '잠시 뒤 다시' 만 떠서 무엇이 막았는지 알 수 없었습니다. */
+  function pupErrOf(e) {
+    if (!e) return '';
+    var code = String((e && e.code) || '');
+    var t = String(errText(e) || '');
+    if (code && t.indexOf(code) < 0) t = code + ' ' + t;
+    t = t.replace(/\s+/g, ' ').trim();
+    return t.length > 64 ? t.slice(0, 64) + '…' : t;
+  }
+
+  /* 세션이 만료돼 한 번 새로 받아 볼 가치가 있는 오류인지
+     (JWT 만료·401/403·권한 없음) — 새로 받고 한 번만 더 시도합니다. */
+  function pupAuthErr(e) {
+    if (!e) return false;
+    var code = String((e && e.code) || '');
+    var msg = String((e && (e.message || e.error_description || e.msg)) || e || '');
+    if (code === 'PGRST301' || code === '401' || code === '403' || code === '42501') return true;
+    if (e.status === 401 || e.status === 403) return true;
+    return /jwt|token is expired|expired|not authenticated|invalid claim|401|403|42501/i.test(msg);
+  }
+
+  /* 만료된 로그인을 한 번 새로 받습니다 (성공하면 true). */
+  async function pupRefreshSession() {
+    try {
+      if (!sb || !sb.auth || !sb.auth.refreshSession) return false;
+      var r = await sb.auth.refreshSession();
+      var sess = r && r.data && r.data.session;
+      if (r && r.error) return false;
+      if (sess && sess.user) user = sess.user;
+      return !!sess;
+    } catch (e) { return false; }
+  }
+
+  /* house_notices 한 줄 — 이미 있으면 update, 없을 때만 insert.
+     upsert(..., { onConflict:'house_id' }) 는 INSERT 정책과 UPDATE 정책을 한 문장에서 함께 평가해
+     RLS(42501)로 막히는 일이 있어, update 로 먼저 확인하고 0행일 때만 넣습니다. */
+  async function writeNotices(row) {
+    function nRows(res) { return (res && Array.isArray(res.data)) ? res.data.length : 0; }
+    var up = await sb.from('house_notices').update(row).eq('house_id', row.house_id).select('house_id, lines');
+    if (up && up.error) throw up.error;
+    if (nRows(up)) return;
+    var ins = await sb.from('house_notices').insert(row).select('house_id, lines');
+    if (ins && ins.error) {
+      /* 그새 다른 기기가 같은 집 줄을 만들었으면(23505) 다시 update 로 */
+      if (String((ins.error && ins.error.code) || '') === '23505') {
+        var up2 = await sb.from('house_notices').update(row).eq('house_id', row.house_id).select('house_id, lines');
+        if (up2 && up2.error) throw up2.error;
+        if (nRows(up2)) return;
+        /* 줄은 있는데 한 줄도 못 고쳤다 — 이 집의 편지를 고칠 권한(RLS)이 막힌 경우 */
+        throw Object.assign(new Error('이 집 편지를 고칠 권한이 없어 RLS 가 막았어요'), { code: 'RLS_NO_ROW' });
+      }
+      throw ins.error;
+    }
+    if (!nRows(ins)) throw Object.assign(new Error('저장 결과를 받지 못했어요'), { code: 'PGRST_NO_ROW' });
   }
 
   var lastPupShown = null;
@@ -1372,7 +1439,10 @@
   /* ---- 읽기: 서버(house_notices) → 없으면 이 기기 ---- */
   async function loadPup() {
     if (!house) return;
+    /* 저장이 끝나기 전에는 읽지 않습니다 — 방금 누른 체크를 서버의 옛 값으로 되돌리기 때문입니다 */
+    if (pupBusy()) return;
     var hid = house.id;
+    var seq = ++pupLoadSeq;
     if (!sb) {
       pupLine = pupLineOf(readLocalPup());
       renderPup();
@@ -1386,6 +1456,8 @@
         .maybeSingle();
     } catch (e) { res = { error: e }; }
     if (!house || house.id !== hid) return;
+    /* 기다리는 사이 저장이 시작됐거나 더 새 읽기가 있으면 이 옛 값은 버립니다 */
+    if (seq !== pupLoadSeq || pupBusy()) return;
 
     var emsg = (res && res.error) ? String(res.error.message || res.error || '') : '';
     if (emsg) {
@@ -1404,7 +1476,17 @@
     for (var i = 0; i < pupLines.length; i++) {
       if (pupLines[i] && pupLines[i].kind === 'pup_line') { found = pupLines[i]; break; }
     }
-    pupLine = pupLineOf(found);
+    var nextLine = pupLineOf(found);
+    /* 서버에 못 보낸 체크는 잠간 화면에 잡아 둡니다 — 같은 편지(at)의 체크 표시만
+       서버 옛 값과 다를 때, 곧 20초·Realtime 읽기가 와도 눈앞에서 깜박이지 않게. */
+    if (pupHold.until > Date.now() && pupHold.at && nextLine &&
+        String(nextLine.at || '') === String(pupHold.at) && pupHold.text &&
+        pupPlain(nextLine.text) === pupPlain(pupHold.text) && nextLine.text !== pupHold.text) {
+      pupLine = pupLineOf(Object.assign({}, found, { text: pupHold.text }));
+      renderPup();
+      return;
+    }
+    pupLine = nextLine;
 
     var at = pupLine ? String(pupLine.at || '') : '';
     var fresh = !!pupLine && pupForMe() && pupIsUnread() && at && at !== pupSeenAt;
@@ -1441,36 +1523,55 @@
     if (!sb) { applyLocal(); return 'local'; }
 
     /* 다른 가족이 그새 고쳤을 수 있으니 쓰기 직전에 한 번 더 읽어 합칩니다 */
+    lastPupErr = '';
+    pupSaving = true;
+    pupLoadSeq++;      /* 이 전에 시작된 읽기는 이제 옛 값 — 화면으로 되돌아가지 않게 */
     try {
-      var cur = await sb.from('house_notices').select('lines').eq('house_id', house.id).maybeSingle();
-      if (cur && !cur.error && cur.data && Array.isArray(cur.data.lines)) pupLines = cur.data.lines;
-    } catch (e) { /* 아래에서 지금 가진 줄로 시도 */ }
+      try {
+        var cur = await sb.from('house_notices').select('lines').eq('house_id', house.id).maybeSingle();
+        if (cur && !cur.error && cur.data && Array.isArray(cur.data.lines)) pupLines = cur.data.lines;
+        else if (cur && cur.error && pupAuthErr(cur.error)) await pupRefreshSession();
+      } catch (e) { /* 읽기가 막혀도 쓰기는 시도합니다 (아래 쓰기에서 진짜 까닭을 받습니다) */ }
 
-    var next = (pupLines || []).filter(function (l) { return !(l && l.kind === 'pup_line'); });
-    if (line) next.push(line);
-
-    try {
-      var res = await sb.from('house_notices').upsert({
+      var next = (pupLines || []).filter(function (l) { return !(l && l.kind === 'pup_line'); });
+      if (line) next.push(line);
+      var row = {
         house_id: house.id,
         lines: next,
         updated_by: user ? user.id : null,
         updated_by_name: byName,
         updated_at: at
-      }, { onConflict: 'house_id' }).select('house_id, lines').single();
-      if (res && res.error) throw res.error;
+      };
+
+      try {
+        await writeNotices(row);
+      } catch (e) {
+        /* 로그인이 만료됐을 수 있으니 한 번 새로 받고 한 번만 더 */
+        var refreshed = pupAuthErr(e) ? await pupRefreshSession() : false;
+        if (!refreshed) throw e;
+        await writeNotices(row);
+      }
+
       pupReady = true;
       pupLines = next;
       pupLine = line ? pupLineOf(line) : null;
+      pupHold = { text: '', at: '', until: 0 };   /* 서버에 들어갔으니 잡아 둔 화면도 놓아 줍니다 */
       try { localStorage.setItem(pupStoreKey(), JSON.stringify(line || { text: '' })); } catch (e) {}
-      renderPup();
+      try { renderPup(); } catch (e) { /* 그리기 오류로 저장이 실패한 것처럼 보이지 않게 */ }
       return 'saved';
     } catch (e) {
       if (pupTableMissing(e)) {
         pupReady = false;
+        lastPupErr = pupErrOf(e);
         applyLocal();
         return 'local';
       }
+      /* 진짜 까닭을 남겨 둡니다 — togglePupDone 이 토스트에 그대로 보여 줍니다 */
+      lastPupErr = pupErrOf(e);
+      try { console.warn('[찾아줘] house_notices 저장 실패', e); } catch (_e) {}
       return 'error';
+    } finally {
+      pupSaving = false;
     }
   }
 
@@ -1489,27 +1590,56 @@
     /* 한 번의 저장이 응답 없이 매달려도 다음 체크가 영영 기다리지 않게 12초에서 끊습니다 */
     var guarded = function () {
       var p = Promise.resolve().then(run);
-      var stop = new Promise(function (res) { setTimeout(function () { res('error'); }, 12000); });
+      var stop = new Promise(function (res) {
+        setTimeout(function () {
+          if (!lastPupErr) lastPupErr = '서버 응답이 없어요 (12초)';
+          res('error');
+        }, 12000);
+      });
       return Promise.race([p, stop]);
     };
+    pupQueueDepth++;
     var next = pupSaveQ.then(guarded, guarded);
-    pupSaveQ = next.then(function () {}, function () {});
+    pupSaveQ = next.then(function () { pupQueueDepth--; }, function () { pupQueueDepth--; });
     return next;
   }
 
   function togglePupDone(i) {
     var rows = pupParse(pupTxt());
     if (!rows[i]) return;
+    /* ㄹ따닥(같은 위치가 짧은 사이에 두 번) — 손가락 하나가 두 번 들어오거나
+       브라우저가 톡을 두 번 보내면 켰다가 바로 꺼지며 “누를 때마다 깜박”입니다.
+       같은 줄을 400ms 안에 또 누른 것은 한 번으로 칩니다. */
+    var now = Date.now();
+    if (pupTapAt[i] && now - pupTapAt[i] < 400) return;
+    pupTapAt[i] = now;
+
     rows[i].done = !rows[i].done;
     var text = pupJoin(rows, 8);
     if (!text) return;
     pupLine = Object.assign({}, pupLine, { text: text });
     try { localStorage.setItem(pupStoreKey(), JSON.stringify(pupLine)); } catch (e) {}
     renderPup();
-    var fail = function () { showToast('체크를 저장하지 못했어요 · 잠시 뒤 다시 눌러 주세요'); loadPup(); };
+
+    /* 서버에 못 들어간 체크는 화면에 잠간 잡아 둡니다 (같은 편지 at · 곧 20초 읽기가 와도
+       눈앞에서 깜박이지 않게). 서버에 들어가면 savePupRaw 가 바로 놓아 줍니다. */
+    var holdOn = function () {
+      pupHold = { text: text, at: String((pupLine && pupLine.at) || ''), until: Date.now() + 60000 };
+    };
+    var fail = function () {
+      holdOn();
+      showToast('체크를 저장하지 못했어요 · ' + (lastPupErr || '잠시 뒤 다시 눌러 주세요'));
+      loadPup();
+    };
     var attempt = function (left) {
       return queuePupSave(function () { return savePupDone(text); }).then(function (st) {
-        if (st !== 'error') return;
+        if (st === 'saved') { pupHold = { text: '', at: '', until: 0 }; return; }
+        if (st === 'local') {
+          /* 서버 표 없이 이 기기에만 — 조용히 넘기지 않고 사정을 알립니다 */
+          holdOn();
+          showToast('체크를 이 기기에만 남겼어요 · ' + (lastPupErr || '서버 표를 찾지 못했어요'));
+          return;
+        }
         if (left > 0) return attempt(left - 1);
         fail();
       }, function () {
